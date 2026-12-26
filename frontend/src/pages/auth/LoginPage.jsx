@@ -3,12 +3,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ShieldCheck, Zap, MapPin, Bot } from 'lucide-react';
+import { ArrowRight, Bot, MapPin, ShieldCheck, Zap } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLE_HOME_ROUTE } from '../../constants';
 import { getErrorMessage } from '../../utils';
 import { Logo } from '../../components/common/Logo';
 import { Button } from '../../components/common/Button';
+import { FoodImage } from '../../components/common/FoodImage';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
@@ -41,95 +42,123 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="hidden flex-col justify-between bg-slate-950 p-10 text-white lg:flex">
-        <Logo dark />
-        <div className="max-w-md space-y-6">
-          <h1 className="text-3xl font-extrabold tracking-tight leading-tight">
-            Real-time food delivery dispatch &amp; rider tracking.
+    <div className="grid min-h-screen bg-cream-50 lg:grid-cols-12">
+      {/* Editorial photography panel */}
+      <div className="relative hidden overflow-hidden lg:col-span-7 lg:flex lg:flex-col lg:justify-between">
+        <FoodImage
+          src="/images/hero-feast.webp"
+          alt="Freshly prepared biryani, wood-fired pizza, dosa, and grain bowl spread on linen"
+          priority
+          className="absolute inset-0 h-full w-full"
+          imgClassName="scale-[1.02]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-ink-900/90 via-ink-900/45 to-ink-900/35" />
+
+        <div className="relative z-10 p-10">
+          <Logo dark />
+        </div>
+
+        <div className="relative z-10 max-w-xl space-y-6 p-10 text-white">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-cream-50 backdrop-blur-md ring-1 ring-white/25">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse-dot" />
+            Live Dispatch Engine Online
+          </span>
+          <h1 className="font-display text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
+            Fresh local kitchens, tracked to your door live.
           </h1>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Connected directly to your Tomato Live Express, MongoDB Atlas, Redis GEO, BullMQ, SSE,
-            and Gemini AI backend.
+          <p className="text-sm leading-relaxed text-cream-100/90">
+            Order from neighborhood kitchens with verified server pricing, instant BullMQ rider
+            dispatch, live SSE map updates, and grounded Gemini AI support.
           </p>
-          <div className="grid grid-cols-2 gap-3 pt-2 text-xs text-slate-300">
-            <div className="flex items-center gap-2 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
-              <Zap className="h-4 w-4 text-tomato-400" />
+
+          <div className="grid grid-cols-2 gap-3 pt-2 text-xs font-medium text-cream-50">
+            <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-md ring-1 ring-white/15">
+              <Zap className="h-4 w-4 shrink-0 text-saffron-200" />
               <span>Async BullMQ Dispatch</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
-              <MapPin className="h-4 w-4 text-tomato-400" />
+            <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-md ring-1 ring-white/15">
+              <MapPin className="h-4 w-4 shrink-0 text-tomato-300" />
               <span>Live SSE + Leaflet Map</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
-              <ShieldCheck className="h-4 w-4 text-tomato-400" />
+            <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-md ring-1 ring-white/15">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-300" />
               <span>JWT + RBAC + HMAC</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
-              <Bot className="h-4 w-4 text-tomato-400" />
+            <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-md ring-1 ring-white/15">
+              <Bot className="h-4 w-4 shrink-0 text-sky-300" />
               <span>Grounded Gemini Support</span>
             </div>
           </div>
         </div>
-        <p className="text-xs text-slate-500">Tomato Live Operations Platform</p>
       </div>
 
-      <div className="flex items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
-          <div className="mb-6 lg:hidden">
+      {/* Form panel */}
+      <div className="flex flex-col items-center justify-center p-6 sm:p-10 lg:col-span-5">
+        <div className="w-full max-w-md space-y-6">
+          <div className="lg:hidden">
             <Logo />
           </div>
-          <h2 className="text-xl font-bold text-slate-900">Sign in to your account</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Access your role-based Tomato Live workspace.
-          </p>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
+          <div className="rounded-3xl border border-cream-200 bg-white p-8 shadow-elevated sm:p-10">
             <div>
-              <label htmlFor="email" className="block text-xs font-semibold text-slate-700">
-                Email address
-              </label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                {...register('email')}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
-                placeholder="you@example.com"
-              />
-              {errors.email ? (
-                <p className="mt-1 text-xs text-rose-600">{errors.email.message}</p>
-              ) : null}
+              <h2 className="font-display text-2xl font-extrabold text-ink-900">Welcome back</h2>
+              <p className="mt-1.5 text-sm text-ink-500">
+                Sign in to your role-based Tomato Live workspace.
+              </p>
             </div>
 
-            <div>
-              <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                {...register('password')}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
-                placeholder="••••••••"
-              />
-              {errors.password ? (
-                <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
-              ) : null}
-            </div>
+            <form onSubmit={handleSubmit(onSubmit)} className="mt-7 space-y-4" noValidate>
+              <div>
+                <label htmlFor="email" className="block text-xs font-semibold text-ink-700">
+                  Email address
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  {...register('email')}
+                  className="mt-1.5 w-full rounded-xl border border-cream-300 bg-cream-50/50 px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 transition focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
+                  placeholder="you@example.com"
+                />
+                {errors.email ? (
+                  <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.email.message}</p>
+                ) : null}
+              </div>
 
-            <Button type="submit" loading={isSubmitting} className="w-full" size="lg">
-              Sign In
-            </Button>
-          </form>
+              <div>
+                <label htmlFor="password" className="block text-xs font-semibold text-ink-700">
+                  Password
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  {...register('password')}
+                  className="mt-1.5 w-full rounded-xl border border-cream-300 bg-cream-50/50 px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 transition focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
+                  placeholder="••••••••"
+                />
+                {errors.password ? (
+                  <p className="mt-1.5 text-xs font-medium text-rose-600">
+                    {errors.password.message}
+                  </p>
+                ) : null}
+              </div>
 
-          <p className="mt-6 text-center text-sm text-slate-600">
-            New to Tomato Live?{' '}
-            <Link to="/register" className="font-semibold text-tomato-600 hover:text-tomato-700">
-              Create an account
-            </Link>
-          </p>
+              <Button type="submit" loading={isSubmitting} className="mt-2 w-full" size="lg">
+                Sign In <ArrowRight className="h-4 w-4" />
+              </Button>
+            </form>
+
+            <p className="mt-7 text-center text-sm text-ink-600">
+              New to Tomato Live?{' '}
+              <Link
+                to="/register"
+                className="font-semibold text-tomato-600 transition hover:text-tomato-700 hover:underline"
+              >
+                Create an account
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>

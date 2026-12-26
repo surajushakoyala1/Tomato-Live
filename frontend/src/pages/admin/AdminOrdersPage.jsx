@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MapPin, Package, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin, Package, RefreshCw } from 'lucide-react';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
@@ -65,12 +65,20 @@ export function AdminOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Order Management</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+            Platform orders
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+            Order Management
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
             All platform orders loaded live from{' '}
-            <code className="font-mono text-xs">GET /api/orders</code> (newest first).
+            <code className="rounded bg-cream-200/70 px-1.5 py-0.5 font-mono text-xs text-ink-700">
+              GET /api/orders
+            </code>{' '}
+            (newest first).
           </p>
         </div>
         <Button
@@ -88,7 +96,9 @@ export function AdminOrdersPage() {
       <Card>
         <CardHeader
           title={`Orders (${pagination.total})`}
-          subtitle={search.trim() ? `Showing ${filtered.length} matching ID on current page.` : undefined}
+          subtitle={
+            search.trim() ? `Showing ${filtered.length} matching ID on current page.` : undefined
+          }
           action={
             <div className="flex flex-wrap gap-2">
               <input
@@ -97,7 +107,7 @@ export function AdminOrdersPage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter current page by ID…"
                 aria-label="Filter orders on current page by ID"
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+                className="rounded-xl border border-cream-200 bg-cream-50/50 px-3 py-1.5 text-xs text-ink-900 placeholder:text-ink-400 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
               />
               <select
                 value={statusFilter}
@@ -106,7 +116,7 @@ export function AdminOrdersPage() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+                className="rounded-xl border border-cream-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-800 focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
               >
                 <option value="ALL">All Statuses</option>
                 {Object.values(ORDER_STATUS).map((s) => (
@@ -127,9 +137,9 @@ export function AdminOrdersPage() {
           ) : ordersQuery.isError ? (
             <div
               role="alert"
-              className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-6 text-center"
+              className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-6 text-center"
             >
-              <p className="text-sm font-medium text-rose-700">
+              <p className="text-sm font-semibold text-rose-700">
                 {getErrorMessage(ordersQuery.error, 'Failed to load orders')}
               </p>
               <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
@@ -149,7 +159,7 @@ export function AdminOrdersPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500">
+                <thead className="border-b border-cream-200 bg-cream-50/80 text-xs font-semibold uppercase tracking-wide text-ink-500">
                   <tr>
                     <th className="px-4 py-3">Order ID</th>
                     <th className="px-4 py-3">Status</th>
@@ -160,33 +170,33 @@ export function AdminOrdersPage() {
                     <th className="px-4 py-3 text-right">Track</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-cream-100">
                   {filtered.map((order) => (
-                    <tr key={order.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
+                    <tr key={order.id} className="transition hover:bg-cream-50/70">
+                      <td className="px-4 py-3.5">
                         <Link
                           to={`/orders/${order.id}`}
-                          className="font-mono text-xs font-semibold text-tomato-700 hover:underline"
+                          className="font-mono text-xs font-semibold text-tomato-600 hover:text-tomato-700 hover:underline"
                         >
                           {shortId(order.id)}
                         </Link>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <StatusBadge status={order.status} />
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <StatusBadge status={order.paymentStatus} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                      <td className="px-4 py-3.5 font-mono text-xs text-ink-600">
                         {order.riderId ? shortId(order.riderId) : 'Unassigned'}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold">
+                      <td className="px-4 py-3.5 text-right font-display font-bold text-ink-900">
                         {formatCurrency(order.total)}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
+                      <td className="px-4 py-3.5 text-xs text-ink-500">
                         {formatDateTime(order.createdAt)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3.5 text-right">
                         <Link to={`/tracking/${order.id}`}>
                           <Button variant="ghost" size="sm">
                             <MapPin className="h-3.5 w-3.5" />
@@ -198,10 +208,11 @@ export function AdminOrdersPage() {
                 </tbody>
               </table>
               {pagination.totalPages > 1 ? (
-                <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 px-4 py-3.5 text-xs text-ink-600">
                   <span>
-                    Page <strong>{pagination.page}</strong> of{' '}
-                    <strong>{pagination.totalPages}</strong> ({pagination.total} total)
+                    Page <strong className="text-ink-900">{pagination.page}</strong> of{' '}
+                    <strong className="text-ink-900">{pagination.totalPages}</strong> (
+                    {pagination.total} total)
                   </span>
                   <div className="flex gap-2">
                     <Button
@@ -210,7 +221,7 @@ export function AdminOrdersPage() {
                       disabled={pagination.page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                     >
-                      Previous
+                      <ChevronLeft className="h-3.5 w-3.5" /> Previous
                     </Button>
                     <Button
                       variant="secondary"
@@ -218,7 +229,7 @@ export function AdminOrdersPage() {
                       disabled={pagination.page >= pagination.totalPages}
                       onClick={() => setPage((p) => p + 1)}
                     >
-                      Next
+                      Next <ChevronRight className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>

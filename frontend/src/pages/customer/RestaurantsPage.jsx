@@ -3,20 +3,13 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, MapPin, Search, Store, UtensilsCrossed, Wrench } from 'lucide-react';
 import { restaurantService } from '../../services/restaurantService';
+import { getCuisineTag, getRestaurantImage } from '../../utils/foodImages';
 import { getErrorMessage } from '../../utils';
 import { Card, CardBody } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SkeletonCard } from '../../components/common/Skeleton';
-
-const CARD_GRADIENTS = [
-  'from-tomato-500 via-orange-500 to-amber-500',
-  'from-amber-500 via-orange-500 to-rose-500',
-  'from-emerald-500 via-teal-500 to-cyan-600',
-  'from-rose-500 via-pink-500 to-orange-500',
-  'from-indigo-500 via-violet-500 to-fuchsia-500',
-  'from-sky-500 via-blue-500 to-indigo-600',
-];
+import { FoodImage } from '../../components/common/FoodImage';
 
 export function RestaurantsPage() {
   const [page, setPage] = useState(1);
@@ -49,9 +42,14 @@ export function RestaurantsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Browse Restaurants</h1>
-          <p className="text-sm text-slate-500">
-            Select an active restaurant to browse its live menu and place an order.
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-tomato-600">
+            Curated Kitchens
+          </p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold text-ink-900">
+            Browse Restaurants
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
+            Pick an active kitchen to explore its menu, build your cart, and track live delivery.
           </p>
         </div>
 
@@ -62,19 +60,22 @@ export function RestaurantsPage() {
         </Link>
       </div>
 
-      <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row">
+      <form
+        onSubmit={handleSearch}
+        className="flex flex-col gap-2 rounded-2xl border border-cream-200 bg-white p-2 shadow-card sm:flex-row"
+      >
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
             aria-hidden="true"
           />
           <input
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search restaurants by name (e.g. Biryani, Pizza, Dosa)…"
+            placeholder="Search by kitchen name (e.g. Biryani, Pizza, Dosa, Bowl)…"
             aria-label="Search restaurants"
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
+            className="w-full rounded-xl border-0 bg-transparent py-2.5 pl-10 pr-4 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
           />
         </div>
         <div className="flex gap-2">
@@ -90,15 +91,15 @@ export function RestaurantsPage() {
       </form>
 
       {isLoading ? (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <SkeletonCard withImage />
+          <SkeletonCard withImage />
+          <SkeletonCard withImage />
         </div>
       ) : isError ? (
         <Card>
-          <CardBody className="space-y-3 py-10 text-center">
-            <p className="text-sm font-medium text-rose-700">
+          <CardBody className="space-y-3 py-12 text-center">
+            <p className="text-sm font-semibold text-rose-700">
               {getErrorMessage(error, 'Failed to load restaurants')}
             </p>
             <Button variant="secondary" size="sm" onClick={() => refetch()}>
@@ -135,65 +136,65 @@ export function RestaurantsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {restaurants.map((restaurant, idx) => {
-              const gradient = CARD_GRADIENTS[idx % CARD_GRADIENTS.length];
-              return (
-                <Link
-                  key={restaurant.id}
-                  to={`/customer/restaurants/${restaurant.id}`}
-                  className="group block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-tomato-500"
-                >
-                  <Card className="h-full overflow-hidden transition duration-200 group-hover:-translate-y-0.5 group-hover:border-tomato-300 group-hover:shadow-md">
-                    <div
-                      className={`relative flex h-32 items-end justify-between bg-gradient-to-br ${gradient} p-4 text-white`}
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
-                        <UtensilsCrossed className="h-6 w-6" aria-hidden="true" />
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Open
-                      </span>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {restaurants.map((restaurant, idx) => (
+              <Link
+                key={restaurant.id}
+                to={`/customer/restaurants/${restaurant.id}`}
+                className="group block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-tomato-500"
+              >
+                <Card className="h-full overflow-hidden transition-all duration-200 group-hover:-translate-y-1 group-hover:border-cream-300 group-hover:shadow-elevated">
+                  <div className="relative">
+                    <FoodImage
+                      src={getRestaurantImage(restaurant.name, idx)}
+                      alt={restaurant.name}
+                      priority={idx < 2}
+                      className="aspect-[16/10] w-full"
+                      imgClassName="group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-ink-900/50 via-transparent to-transparent" />
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-emerald-700 shadow-sm backdrop-blur-sm">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-dot" />
+                      Open Now
+                    </span>
+                    <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink-900/70 px-2.5 py-1 text-[11px] font-semibold text-cream-50 backdrop-blur-sm">
+                      <UtensilsCrossed className="h-3 w-3 text-saffron-200" />
+                      {restaurant.availableItemCount} available
+                    </span>
+                  </div>
+
+                  <CardBody className="flex flex-1 flex-col justify-between gap-4 p-5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-tomato-600">
+                        {getCuisineTag(restaurant.name)}
+                      </p>
+                      <h2 className="mt-1 font-display text-lg font-bold text-ink-900 transition group-hover:text-tomato-700">
+                        {restaurant.name}
+                      </h2>
+                      {restaurant.location ? (
+                        <p className="mt-2 inline-flex items-center gap-1 text-xs text-ink-500">
+                          <MapPin className="h-3.5 w-3.5 text-ink-400" />
+                          {restaurant.location.lat.toFixed(3)}, {restaurant.location.lng.toFixed(3)}
+                        </p>
+                      ) : null}
                     </div>
 
-                    <CardBody className="flex flex-1 flex-col justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-slate-900 group-hover:text-tomato-700">
-                          {restaurant.name}
-                        </h2>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                          <span>
-                            <strong className="text-slate-700">
-                              {restaurant.availableItemCount}
-                            </strong>{' '}
-                            items available
-                          </span>
-                          {restaurant.location ? (
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="h-3 w-3" />
-                              {restaurant.location.lat.toFixed(3)},{' '}
-                              {restaurant.location.lng.toFixed(3)}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-tomato-600">
-                        <span>Browse Menu</span>
-                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                      </div>
-                    </CardBody>
-                  </Card>
-                </Link>
-              );
-            })}
+                    <div className="flex items-center justify-between border-t border-cream-100 pt-3.5 text-xs font-bold text-tomato-600">
+                      <span>Browse Menu</span>
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </div>
+                  </CardBody>
+                </Card>
+              </Link>
+            ))}
           </div>
 
           {pagination.totalPages > 1 ? (
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+            <div className="flex items-center justify-between rounded-2xl border border-cream-200 bg-white px-5 py-3.5 text-xs text-ink-600 shadow-card">
               <span>
-                Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>{' '}
-                ({pagination.total} restaurants)
+                Page <strong className="text-ink-900">{pagination.page}</strong> of{' '}
+                <strong className="text-ink-900">{pagination.totalPages}</strong> ({pagination.total}{' '}
+                restaurants)
               </span>
               <div className="flex gap-2">
                 <Button

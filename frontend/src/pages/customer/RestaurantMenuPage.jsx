@@ -12,7 +12,6 @@ import {
   RefreshCw,
   ShoppingBag,
   Trash2,
-  UtensilsCrossed,
 } from 'lucide-react';
 import { restaurantService } from '../../services/restaurantService';
 import { orderService } from '../../services/orderService';
@@ -26,10 +25,12 @@ import {
   toOrderItemsPayload,
   updateCartQuantity,
 } from '../../utils/cart';
+import { getCuisineTag, getMenuItemImage, getRestaurantImage } from '../../utils/foodImages';
 import { formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { SkeletonCard } from '../../components/common/Skeleton';
+import { FoodImage } from '../../components/common/FoodImage';
 import { DeliveryMap } from '../../components/maps/LazyDeliveryMap';
 
 export function RestaurantMenuPage() {
@@ -127,8 +128,8 @@ export function RestaurantMenuPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <SkeletonCard />
+      <div className="space-y-5">
+        <SkeletonCard withImage />
         <div className="grid gap-4 sm:grid-cols-2">
           <SkeletonCard />
           <SkeletonCard />
@@ -140,10 +141,12 @@ export function RestaurantMenuPage() {
   if (isError || !restaurant) {
     return (
       <Card>
-        <CardBody className="space-y-4 py-10 text-center">
+        <CardBody className="space-y-4 py-12 text-center">
           <AlertCircle className="mx-auto h-10 w-10 text-rose-500" />
-          <h1 className="text-lg font-semibold text-slate-900">Unable to load restaurant menu</h1>
-          <p className="text-sm text-slate-600">{getErrorMessage(error)}</p>
+          <h1 className="font-display text-lg font-bold text-ink-900">
+            Unable to load restaurant menu
+          </h1>
+          <p className="text-sm text-ink-600">{getErrorMessage(error)}</p>
           <div className="flex justify-center gap-2">
             <Link to="/customer/restaurants">
               <Button variant="secondary">
@@ -159,37 +162,57 @@ export function RestaurantMenuPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link
-            to="/customer/restaurants"
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> All Restaurants
-          </Link>
-          <h1 className="text-2xl font-bold text-slate-900">{restaurant.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" /> Open for orders
-            </span>
-            <span>{menu.length} menu items</span>
-            {restaurant.location ? (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
-                {restaurant.location.lat.toFixed(4)}, {restaurant.location.lng.toFixed(4)}
+      {/* Restaurant Hero Cover */}
+      <section className="relative overflow-hidden rounded-3xl shadow-elevated">
+        <FoodImage
+          src={getRestaurantImage(restaurant.name)}
+          alt={restaurant.name}
+          priority
+          className="h-56 w-full sm:h-64"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-ink-900/90 via-ink-900/45 to-ink-900/20" />
+
+        <Link
+          to="/customer/restaurants"
+          className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-ink-900 shadow-sm backdrop-blur-sm transition hover:bg-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All Restaurants
+        </Link>
+
+        <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-end justify-between gap-4 text-white sm:bottom-6 sm:left-7 sm:right-7">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-saffron-200">
+              {getCuisineTag(restaurant.name)}
+            </p>
+            <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {restaurant.name}
+            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-medium text-cream-100">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-emerald-100 ring-1 ring-emerald-400/40 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse-dot" />
+                Open for orders
               </span>
-            ) : null}
+              <span>{menu.length} curated items</span>
+              {restaurant.location ? (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {restaurant.location.lat.toFixed(4)}, {restaurant.location.lng.toFixed(4)}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {lastResult ? (
-        <Card className="border-emerald-200 bg-emerald-50/60">
+        <Card className="border-emerald-200 bg-emerald-50/80">
           <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
-              <div className="space-y-0.5 text-sm">
-                <p className="font-bold text-emerald-900">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div className="space-y-1 text-sm">
+                <p className="font-display font-bold text-emerald-900">
                   {lastResult.replayed ? 'Idempotent Replay Returned' : 'Order Placed Successfully!'}
                 </p>
                 <p className="text-xs text-emerald-800">
@@ -227,20 +250,20 @@ export function RestaurantMenuPage() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-5">
-        {/* Menu items */}
-        <div className="space-y-4 lg:col-span-3">
+        {/* Photo-backed Menu Items */}
+        <div className="space-y-6 lg:col-span-3">
           <Card>
             <CardHeader
               title="Menu"
-              subtitle="Add items to your cart. Prices are always verified on the backend."
+              subtitle="Fresh dishes — final prices are always calculated on the backend."
             />
             <CardBody>
               {menu.length === 0 ? (
-                <p className="py-6 text-center text-sm text-slate-500">
+                <p className="py-8 text-center text-sm text-ink-500">
                   This restaurant has no menu items yet.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="grid gap-4 sm:grid-cols-2">
                   {menu.map((item) => {
                     const qty = getQtyInCart(item.itemId);
                     const available = item.isAvailable !== false;
@@ -248,82 +271,91 @@ export function RestaurantMenuPage() {
                     return (
                       <div
                         key={item.itemId}
-                        className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
+                        className={`group flex flex-col overflow-hidden rounded-2xl border bg-white transition-all duration-200 ${
+                          available
+                            ? 'border-cream-200 hover:-translate-y-0.5 hover:border-cream-300 hover:shadow-elevated'
+                            : 'border-cream-200/70 opacity-75'
+                        }`}
                       >
-                        <div className="flex min-w-0 items-center gap-3.5">
-                          <div
-                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
-                              available
-                                ? 'bg-tomato-50 text-tomato-600'
-                                : 'bg-slate-100 text-slate-400'
-                            }`}
-                          >
-                            <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
-                          </div>
-                          <div className="min-w-0">
+                        <div className="relative">
+                          <FoodImage
+                            src={getMenuItemImage(item.name, restaurant.name)}
+                            alt={item.name}
+                            className="aspect-[4/3] w-full"
+                            imgClassName={
+                              available ? 'group-hover:scale-105' : 'grayscale opacity-70'
+                            }
+                          />
+                          {!available ? (
+                            <span className="absolute right-2.5 top-2.5 rounded-full bg-ink-900/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cream-50">
+                              Sold Out
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                          <div>
                             <p
-                              className={`truncate text-sm font-semibold ${
-                                available ? 'text-slate-900' : 'text-slate-400 line-through'
+                              className={`font-display text-sm font-bold leading-snug ${
+                                available ? 'text-ink-900' : 'text-ink-400 line-through'
                               }`}
                             >
                               {item.name}
                             </p>
-                            <div className="mt-0.5 flex items-center gap-2 text-xs">
-                              <span className="font-bold text-slate-800">
-                                {formatCurrency(item.price)}
-                              </span>
-                              {!available ? (
-                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                                  Unavailable
-                                </span>
-                              ) : null}
-                            </div>
+                            <p className="mt-1 text-base font-extrabold text-tomato-600">
+                              {formatCurrency(item.price)}
+                            </p>
                           </div>
-                        </div>
 
-                        <div className="shrink-0">
-                          {!available ? (
-                            <Button variant="secondary" size="sm" disabled>
-                              Sold Out
-                            </Button>
-                          ) : qty === 0 ? (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setCart((prev) => addCartItem(prev, item));
-                                setSubmitError(null);
-                              }}
-                            >
-                              <Plus className="h-3.5 w-3.5" /> Add
-                            </Button>
-                          ) : (
-                            <div className="inline-flex items-center rounded-lg border border-tomato-200 bg-tomato-50">
-                              <button
-                                type="button"
-                                aria-label={`Decrease quantity of ${item.name}`}
-                                onClick={() =>
-                                  setCart((prev) => updateCartQuantity(prev, item.itemId, qty - 1))
-                                }
-                                className="p-1.5 text-tomato-700 hover:bg-tomato-100"
+                          <div className="flex justify-end">
+                            {!available ? (
+                              <Button variant="secondary" size="sm" disabled className="w-full">
+                                Unavailable
+                              </Button>
+                            ) : qty === 0 ? (
+                              <Button
+                                size="sm"
+                                className="w-full"
+                                onClick={() => {
+                                  setCart((prev) => addCartItem(prev, item));
+                                  setSubmitError(null);
+                                }}
                               >
-                                <Minus className="h-3.5 w-3.5" />
-                              </button>
-                              <span className="min-w-[28px] text-center text-xs font-bold text-tomato-800">
-                                {qty}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label={`Increase quantity of ${item.name}`}
-                                disabled={qty >= MAX_ITEM_QUANTITY}
-                                onClick={() =>
-                                  setCart((prev) => updateCartQuantity(prev, item.itemId, qty + 1))
-                                }
-                                className="p-1.5 text-tomato-700 hover:bg-tomato-100 disabled:opacity-40"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          )}
+                                <Plus className="h-3.5 w-3.5" /> Add to Cart
+                              </Button>
+                            ) : (
+                              <div className="flex w-full items-center justify-between rounded-xl border border-tomato-200 bg-tomato-50 p-1">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity of ${item.name}`}
+                                  onClick={() =>
+                                    setCart((prev) =>
+                                      updateCartQuantity(prev, item.itemId, qty - 1)
+                                    )
+                                  }
+                                  className="rounded-lg p-1.5 text-tomato-700 transition hover:bg-tomato-100"
+                                >
+                                  <Minus className="h-4 w-4" />
+                                </button>
+                                <span className="text-sm font-extrabold text-tomato-800">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity of ${item.name}`}
+                                  disabled={qty >= MAX_ITEM_QUANTITY}
+                                  onClick={() =>
+                                    setCart((prev) =>
+                                      updateCartQuantity(prev, item.itemId, qty + 1)
+                                    )
+                                  }
+                                  className="rounded-lg p-1.5 text-tomato-700 transition hover:bg-tomato-100 disabled:opacity-40"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -334,14 +366,17 @@ export function RestaurantMenuPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Delivery Map Preview" subtitle="Confirm your delivery drop pin." />
+            <CardHeader
+              title="Delivery Drop Pin Preview"
+              subtitle="Confirm your destination coordinates on the map."
+            />
             <CardBody>
               <DeliveryMap
                 restaurantLocation={restaurant.location}
                 deliveryLocation={
                   validCoords ? { lat: parsedLat, lng: parsedLng, address } : null
                 }
-                heightClass="h-[240px]"
+                heightClass="h-[260px]"
               />
             </CardBody>
           </Card>
@@ -349,19 +384,19 @@ export function RestaurantMenuPage() {
 
         {/* Sticky Cart & Checkout */}
         <div className="lg:col-span-2">
-          <div className="lg:sticky lg:top-20">
-            <Card>
+          <div className="lg:sticky lg:top-24">
+            <Card className="shadow-elevated">
               <CardHeader
-                title={`Your Cart (${itemCount})`}
+                title={`Your Order (${itemCount})`}
                 subtitle={restaurant.name}
                 action={
                   cart.length > 0 ? (
                     <button
                       type="button"
                       onClick={() => setCart([])}
-                      className="text-xs font-medium text-rose-600 hover:underline"
+                      className="text-xs font-semibold text-rose-600 hover:underline"
                     >
-                      Clear
+                      Clear cart
                     </button>
                   ) : null
                 }
@@ -369,26 +404,34 @@ export function RestaurantMenuPage() {
               <CardBody>
                 <form onSubmit={handlePlaceOrder} className="space-y-4">
                   {cart.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                      <ShoppingBag className="mx-auto h-7 w-7 text-slate-300" />
-                      <p className="mt-2 text-xs font-medium text-slate-500">
-                        Your cart is empty. Add items from the menu to get started.
+                    <div className="rounded-2xl border border-dashed border-cream-300 bg-cream-50/70 px-4 py-10 text-center">
+                      <ShoppingBag className="mx-auto h-8 w-8 text-cream-400" />
+                      <p className="mt-2.5 text-xs font-semibold text-ink-600">
+                        Your cart is empty
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-400">
+                        Add delicious items from the menu to start checkout.
                       </p>
                     </div>
                   ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-cream-100">
                       {cart.map((entry) => (
                         <li
                           key={entry.itemId}
-                          className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                          className="flex items-center justify-between gap-2.5 py-3 text-xs"
                         >
+                          <FoodImage
+                            src={getMenuItemImage(entry.name, restaurant.name)}
+                            alt={entry.name}
+                            className="h-11 w-11 shrink-0 rounded-xl"
+                          />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-semibold text-slate-800">{entry.name}</p>
-                            <p className="text-slate-500">
+                            <p className="truncate font-semibold text-ink-900">{entry.name}</p>
+                            <p className="text-ink-500">
                               {formatCurrency(entry.unitPrice)} × {entry.quantity}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             <button
                               type="button"
                               aria-label={`Remove one ${entry.name}`}
@@ -397,11 +440,13 @@ export function RestaurantMenuPage() {
                                   updateCartQuantity(prev, entry.itemId, entry.quantity - 1)
                                 )
                               }
-                              className="rounded border border-slate-200 p-1 hover:bg-slate-100"
+                              className="rounded-lg border border-cream-300 bg-cream-50 p-1 text-ink-700 hover:bg-cream-100"
                             >
                               <Minus className="h-3 w-3" />
                             </button>
-                            <span className="w-5 text-center font-semibold">{entry.quantity}</span>
+                            <span className="w-5 text-center font-bold text-ink-900">
+                              {entry.quantity}
+                            </span>
                             <button
                               type="button"
                               aria-label={`Add one ${entry.name}`}
@@ -411,7 +456,7 @@ export function RestaurantMenuPage() {
                                   updateCartQuantity(prev, entry.itemId, entry.quantity + 1)
                                 )
                               }
-                              className="rounded border border-slate-200 p-1 hover:bg-slate-100 disabled:opacity-40"
+                              className="rounded-lg border border-cream-300 bg-cream-50 p-1 text-ink-700 hover:bg-cream-100 disabled:opacity-40"
                             >
                               <Plus className="h-3 w-3" />
                             </button>
@@ -419,7 +464,7 @@ export function RestaurantMenuPage() {
                               type="button"
                               aria-label={`Remove ${entry.name}`}
                               onClick={() => setCart((prev) => removeCartItem(prev, entry.itemId))}
-                              className="ml-1 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="ml-0.5 rounded-lg p-1 text-ink-400 hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -429,23 +474,23 @@ export function RestaurantMenuPage() {
                     </ul>
                   )}
 
-                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <div className="space-y-1.5 rounded-2xl bg-cream-50 p-4 ring-1 ring-cream-200/80">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-600">Estimated Subtotal</span>
-                      <span className="font-bold text-slate-900">
+                      <span className="font-medium text-ink-600">Estimated Subtotal</span>
+                      <span className="font-display text-lg font-extrabold text-ink-900">
                         {formatCurrency(estimatedSubtotal)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-500">
-                      Final total is calculated securely on the backend from database menu records.
+                    <p className="text-[11px] leading-relaxed text-ink-500">
+                      Final total is securely calculated on the backend from database menu records.
                     </p>
                   </div>
 
-                  <div className="space-y-2.5 border-t border-slate-100 pt-3">
-                    <p className="text-xs font-semibold text-slate-700">Delivery Location</p>
-                    <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2.5 border-t border-cream-100 pt-3">
+                    <p className="text-xs font-bold text-ink-800">Delivery Location</p>
+                    <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label htmlFor="cart-lat" className="block text-[11px] text-slate-500">
+                        <label htmlFor="cart-lat" className="block text-[11px] text-ink-500">
                           Latitude
                         </label>
                         <input
@@ -454,11 +499,11 @@ export function RestaurantMenuPage() {
                           step="any"
                           value={lat}
                           onChange={(e) => setLat(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-cream-300 bg-cream-50/40 px-3 py-2 text-xs text-ink-900 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
                         />
                       </div>
                       <div>
-                        <label htmlFor="cart-lng" className="block text-[11px] text-slate-500">
+                        <label htmlFor="cart-lng" className="block text-[11px] text-ink-500">
                           Longitude
                         </label>
                         <input
@@ -467,7 +512,7 @@ export function RestaurantMenuPage() {
                           step="any"
                           value={lng}
                           onChange={(e) => setLng(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+                          className="mt-1 w-full rounded-xl border border-cream-300 bg-cream-50/40 px-3 py-2 text-xs text-ink-900 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
                         />
                       </div>
                     </div>
@@ -477,17 +522,17 @@ export function RestaurantMenuPage() {
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="Address (optional, e.g. Hitech City)"
                       aria-label="Delivery address"
-                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+                      className="w-full rounded-xl border border-cream-300 bg-cream-50/40 px-3 py-2 text-xs text-ink-900 placeholder:text-ink-400 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
                     />
                   </div>
 
-                  <div className="rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                  <div className="rounded-xl bg-cream-50 px-3 py-2.5 ring-1 ring-cream-200/80">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-ink-500">
                           Idempotency-Key
                         </p>
-                        <p className="truncate font-mono text-[11px] text-slate-700">
+                        <p className="truncate font-mono text-[11px] text-ink-700">
                           {idempotencyKey}
                         </p>
                       </div>
@@ -505,9 +550,9 @@ export function RestaurantMenuPage() {
                   {submitError ? (
                     <div
                       role="alert"
-                      className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                      className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
                     >
-                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>{submitError}</span>
                     </div>
                   ) : null}
@@ -521,7 +566,7 @@ export function RestaurantMenuPage() {
                   >
                     {isSubmitting
                       ? 'Placing Order…'
-                      : `Place Order${itemCount > 0 ? ` (${itemCount})` : ''}`}
+                      : `Place Order${itemCount > 0 ? ` • ${formatCurrency(estimatedSubtotal)}` : ''}`}
                   </Button>
                 </form>
               </CardBody>

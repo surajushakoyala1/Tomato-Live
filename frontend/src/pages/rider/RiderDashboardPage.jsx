@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Activity, Check, Info, RefreshCw, X } from 'lucide-react';
+import { Activity, Bike, Check, Info, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { riderService } from '../../services/riderService';
 import { orderService } from '../../services/orderService';
@@ -115,15 +115,19 @@ export function RiderDashboardPage({ section = 'all' }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+          <Bike className="h-3.5 w-3.5" /> Rider Portal
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
           {section === 'offers'
             ? 'Incoming Delivery Offers'
             : section === 'location'
               ? 'Rider Location Sharing'
               : 'Delivery Rider Dashboard'}
         </h1>
-        <p className="text-sm text-slate-500">
-          Accept/reject real BullMQ dispatch offers and share live GPS coordinates with Redis GEO.
+        <p className="mt-1 text-sm text-ink-500">
+          Accept or reject real BullMQ dispatch offers and share live GPS coordinates with Redis
+          GEO.
         </p>
       </div>
 
@@ -133,12 +137,12 @@ export function RiderDashboardPage({ section = 'all' }) {
         <>
           <div
             role="note"
-            className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600"
+            className="flex items-start gap-3 rounded-2xl border border-cream-200 bg-white p-4 text-xs text-ink-600 shadow-card"
           >
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-tomato-500" aria-hidden="true" />
             <p className="leading-relaxed">
               Live offers are fetched from{' '}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-800">
+              <code className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-[11px] text-ink-800">
                 GET /api/riders/:id/offers
               </code>
               . Per the assessment contract, responses contain only{' '}
@@ -168,11 +172,11 @@ export function RiderDashboardPage({ section = 'all' }) {
             />
             <CardBody>
               {offersView.kind === 'loading' ? (
-                <p className="text-sm text-slate-500">Checking for offers…</p>
+                <p className="text-sm text-ink-500">Checking for offers…</p>
               ) : offersView.kind === 'error' ? (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800"
+                  className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-5 text-center text-xs text-rose-800"
                 >
                   <p className="font-semibold">
                     {getErrorMessage(offersQueryError, 'Failed to fetch delivery offers')}
@@ -192,14 +196,16 @@ export function RiderDashboardPage({ section = 'all' }) {
                   {offers.map((offer) => (
                     <div
                       key={offer.offer_id}
-                      className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded-2xl border border-saffron-200 bg-saffron-50/60 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="space-y-1">
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="font-display text-sm font-bold text-ink-900">
                           New Offer:{' '}
-                          <code className="font-mono text-xs">{offer.offer_id}</code>
+                          <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-xs text-ink-800">
+                            {offer.offer_id}
+                          </code>
                         </p>
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-ink-600">
                           Order ID: <code className="font-mono">{offer.order_id}</code> • 30s server
                           TTL
                         </p>
@@ -209,8 +215,7 @@ export function RiderDashboardPage({ section = 'all' }) {
                           size="sm"
                           variant="success"
                           loading={
-                            acceptMutation.isPending &&
-                            acceptMutation.variables === offer.offer_id
+                            acceptMutation.isPending && acceptMutation.variables === offer.offer_id
                           }
                           onClick={() => acceptMutation.mutate(offer.offer_id)}
                         >
@@ -220,8 +225,7 @@ export function RiderDashboardPage({ section = 'all' }) {
                           size="sm"
                           variant="danger"
                           loading={
-                            rejectMutation.isPending &&
-                            rejectMutation.variables === offer.offer_id
+                            rejectMutation.isPending && rejectMutation.variables === offer.offer_id
                           }
                           onClick={() => rejectMutation.mutate(offer.offer_id)}
                         >
@@ -263,11 +267,11 @@ export function RiderDashboardPage({ section = 'all' }) {
             />
             <CardBody>
               {assignedOrdersQuery.isLoading ? (
-                <p className="text-sm text-slate-500">Loading assigned deliveries…</p>
+                <p className="text-sm text-ink-500">Loading assigned deliveries…</p>
               ) : assignedOrdersQuery.isError ? (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800"
+                  className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-5 text-center text-xs text-rose-800"
                 >
                   <p className="font-semibold">
                     {getErrorMessage(
@@ -294,21 +298,24 @@ export function RiderDashboardPage({ section = 'all' }) {
                   {assignedOrders.map((order) => (
                     <div
                       key={order.id}
-                      className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded-2xl border border-cream-200 bg-cream-50/40 p-4 transition hover:border-tomato-200 hover:bg-white hover:shadow-card sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to={`/orders/${order.id}`}
-                            className="font-mono text-sm font-semibold text-tomato-700 hover:underline"
+                            className="font-mono text-sm font-bold text-tomato-600 hover:text-tomato-700 hover:underline"
                           >
                             {shortId(order.id)}
                           </Link>
                           <StatusBadge status={order.status} />
                         </div>
-                        <p className="text-xs text-slate-500">
-                          Total: {formatCurrency(order.total)} • Dest:{' '}
-                          {order.deliveryLocation?.lat?.toFixed(4)},{' '}
+                        <p className="text-xs text-ink-500">
+                          Total:{' '}
+                          <strong className="font-display text-ink-900">
+                            {formatCurrency(order.total)}
+                          </strong>{' '}
+                          • Dest: {order.deliveryLocation?.lat?.toFixed(4)},{' '}
                           {order.deliveryLocation?.lng?.toFixed(4)}
                         </p>
                       </div>

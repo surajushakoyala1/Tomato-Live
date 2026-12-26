@@ -114,21 +114,19 @@ export function RiderLocationPanel() {
       <CardHeader
         title="Live GPS Location Sharing"
         subtitle="Uses explicit browser geolocation permission and posts to Redis GEO every 5 seconds."
-        action={
-          <StatusBadge status={sharing ? 'ONLINE' : 'OFFLINE'} dot />
-        }
+        action={<StatusBadge status={sharing ? 'ONLINE' : 'OFFLINE'} dot />}
       />
       <CardBody className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
-          <div className="space-y-1 text-xs text-slate-600">
-            <p className="flex items-center gap-1.5 font-semibold text-slate-900">
-              <Radio className={`h-4 w-4 ${sharing ? 'text-emerald-600' : 'text-slate-400'}`} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cream-200 bg-cream-50/80 p-4">
+          <div className="space-y-1 text-xs text-ink-600">
+            <p className="flex items-center gap-1.5 font-semibold text-ink-900">
+              <Radio className={`h-4 w-4 ${sharing ? 'text-emerald-600' : 'text-ink-400'}`} />
               {sharing ? 'Broadcasting real GPS coordinates every 5s' : 'Location sharing paused'}
             </p>
             <p>
-              Permission: <strong>{permissionState}</strong> • Pings sent:{' '}
-              <strong>{pingCount}</strong> • Last update:{' '}
-              <strong>{formatDateTime(lastSentAt)}</strong>
+              Permission: <strong className="text-ink-900">{permissionState}</strong> • Pings sent:{' '}
+              <strong className="text-ink-900">{pingCount}</strong> • Last update:{' '}
+              <strong className="text-ink-900">{formatDateTime(lastSentAt)}</strong>
             </p>
           </div>
           {sharing ? (
@@ -143,24 +141,20 @@ export function RiderLocationPanel() {
         </div>
 
         {lastError ? (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
             {lastError}
           </div>
         ) : null}
 
         <DeliveryMap
-          riderLocation={
-            lastLocation
-              ? { lat: lastLocation.lat, lng: lastLocation.lng }
-              : null
-          }
+          riderLocation={lastLocation ? { lat: lastLocation.lat, lng: lastLocation.lng } : null}
           heightClass="h-[280px]"
           emptyMessage="Click 'Enable GPS & Go Online' to share your real device coordinates. Tomato Live never fabricates GPS locations."
         />
 
         {lastLocation ? (
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1 font-mono">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-ink-600">
+            <span className="inline-flex items-center gap-1 font-mono font-medium text-ink-800">
               <MapPin className="h-3.5 w-3.5 text-blue-600" />
               {lastLocation.lat.toFixed(6)}, {lastLocation.lng.toFixed(6)}
             </span>

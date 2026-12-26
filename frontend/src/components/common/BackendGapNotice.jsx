@@ -5,19 +5,19 @@ export function BackendGapNotice({ title, endpoint, description, className = '' 
   return (
     <div
       className={cn(
-        'flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900',
+        'flex items-start gap-3 rounded-2xl border border-saffron-200 bg-saffron-50/75 p-4 text-sm text-ink-800',
         className
       )}
       role="status"
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-saffron-600" aria-hidden="true" />
       <div className="space-y-1">
-        <p className="font-semibold text-amber-950">{title}</p>
-        <p className="text-xs leading-relaxed text-amber-800">{description}</p>
+        <p className="font-semibold text-ink-900">{title}</p>
+        <p className="text-xs leading-relaxed text-ink-600">{description}</p>
         {endpoint ? (
-          <p className="text-[11px] text-amber-700">
+          <p className="text-[11px] text-saffron-700">
             Missing backend endpoint:{' '}
-            <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-medium">
+            <code className="rounded-md bg-white/80 px-1.5 py-0.5 font-mono font-semibold text-ink-800 ring-1 ring-saffron-200">
               {endpoint}
             </code>
           </p>

@@ -6,6 +6,8 @@ import {
   AlertCircle,
   ChefHat,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Package,
   RefreshCw,
   Store,
@@ -125,9 +127,11 @@ export function RestaurantDashboardPage() {
   if (myRestaurantsQuery.isError) {
     return (
       <Card>
-        <CardBody className="space-y-3 py-10 text-center">
-          <AlertCircle className="mx-auto h-9 w-9 text-rose-500" />
-          <p className="text-sm font-medium text-rose-700">
+        <CardBody className="space-y-3 py-12 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+            <AlertCircle className="h-6 w-6" />
+          </div>
+          <p className="text-sm font-semibold text-rose-700">
             {getErrorMessage(myRestaurantsQuery.error, 'Failed to load your restaurants')}
           </p>
           <Button variant="secondary" size="sm" onClick={() => myRestaurantsQuery.refetch()}>
@@ -142,8 +146,13 @@ export function RestaurantDashboardPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Restaurant Kitchen Dashboard</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+            Kitchen Console
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+            Restaurant Kitchen Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
             Accept paid orders and mark them READY to trigger async BullMQ rider dispatch.
           </p>
         </div>
@@ -164,8 +173,13 @@ export function RestaurantDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Restaurant Kitchen Dashboard</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+            Kitchen Console
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+            Restaurant Kitchen Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
             Live incoming orders feed — accept paid orders and mark them READY for rider dispatch.
           </p>
         </div>
@@ -180,7 +194,7 @@ export function RestaurantDashboardPage() {
                 setActiveStatus('ALL');
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-tomato-500 focus:outline-none"
+              className="rounded-xl border border-cream-200 bg-white px-3.5 py-2 text-sm font-semibold text-ink-800 shadow-card focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
             >
               {restaurants.map((rest) => (
                 <option key={rest.id} value={rest.id}>
@@ -189,7 +203,7 @@ export function RestaurantDashboardPage() {
               ))}
             </select>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-cream-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-800 shadow-card">
               <Store className="h-3.5 w-3.5 text-tomato-600" />
               {restaurants[0]?.name}
             </span>
@@ -207,49 +221,57 @@ export function RestaurantDashboardPage() {
       </div>
 
       {/* Live status KPI cards */}
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500">Incoming (PLACED)</p>
-              <p className="mt-1 text-2xl font-bold text-sky-700">
+              <p className="text-xs font-medium text-ink-500">Incoming (PLACED)</p>
+              <p className="mt-1.5 font-display text-3xl font-extrabold text-sky-700">
                 {getStatusCount(counts, ORDER_STATUS.PLACED)}
               </p>
             </div>
-            <Package className="h-5 w-5 text-sky-500" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
+              <Package className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500">Preparing (ACCEPTED)</p>
-              <p className="mt-1 text-2xl font-bold text-indigo-700">
+              <p className="text-xs font-medium text-ink-500">Preparing (ACCEPTED)</p>
+              <p className="mt-1.5 font-display text-3xl font-extrabold text-indigo-700">
                 {getStatusCount(counts, ORDER_STATUS.ACCEPTED)}
               </p>
             </div>
-            <ChefHat className="h-5 w-5 text-indigo-500" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <ChefHat className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500">Ready for Pickup</p>
-              <p className="mt-1 text-2xl font-bold text-amber-700">
+              <p className="text-xs font-medium text-ink-500">Ready for Pickup</p>
+              <p className="mt-1.5 font-display text-3xl font-extrabold text-saffron-700">
                 {getStatusCount(counts, ORDER_STATUS.READY)}
               </p>
             </div>
-            <Timer className="h-5 w-5 text-amber-500" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-saffron-50 text-saffron-600">
+              <Timer className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500">Delivered</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-700">
+              <p className="text-xs font-medium text-ink-500">Delivered</p>
+              <p className="mt-1.5 font-display text-3xl font-extrabold text-emerald-700">
                 {getStatusCount(counts, ORDER_STATUS.DELIVERED)}
               </p>
             </div>
-            <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
       </div>
@@ -260,7 +282,7 @@ export function RestaurantDashboardPage() {
           title={`Incoming Orders (${pagination.total})`}
           subtitle="Auto-refreshes every 15 seconds • newest orders first."
           action={
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {FILTER_TABS.map((tab) => {
                 const count = getStatusCount(counts, tab.key);
                 return (
@@ -268,10 +290,10 @@ export function RestaurantDashboardPage() {
                     key={tab.key}
                     type="button"
                     onClick={() => handleStatusChange(tab.key)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                       activeStatus === tab.key
-                        ? 'bg-tomato-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-gradient-to-r from-tomato-600 to-tomato-500 text-white shadow-sm'
+                        : 'bg-cream-100 text-ink-600 hover:bg-cream-200 hover:text-ink-900'
                     }`}
                   >
                     {tab.label} ({count})
@@ -289,8 +311,8 @@ export function RestaurantDashboardPage() {
               <SkeletonCard />
             </div>
           ) : ordersQuery.isError ? (
-            <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-6 text-center">
-              <p className="text-sm font-medium text-rose-700">
+            <div className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-6 text-center">
+              <p className="text-sm font-semibold text-rose-700">
                 {getErrorMessage(ordersQuery.error, 'Failed to load incoming orders')}
               </p>
               <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
@@ -315,37 +337,41 @@ export function RestaurantDashboardPage() {
                   return (
                     <div
                       key={order.id}
-                      className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-slate-300 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded-2xl border border-cream-200 bg-cream-50/40 p-4 transition hover:border-tomato-200 hover:bg-white hover:shadow-card sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to={`/orders/${order.id}`}
-                            className="font-mono text-sm font-semibold text-tomato-700 hover:underline"
+                            className="font-mono text-sm font-bold text-tomato-600 hover:text-tomato-700 hover:underline"
                           >
                             {shortId(order.id)}
                           </Link>
                           <StatusBadge status={order.status} />
                           <StatusBadge status={order.paymentStatus} />
                           {order.customer?.name ? (
-                            <span className="text-xs text-slate-500">
-                              Customer: <strong className="text-slate-700">{order.customer.name}</strong>
+                            <span className="text-xs text-ink-500">
+                              Customer:{' '}
+                              <strong className="text-ink-800">{order.customer.name}</strong>
                             </span>
                           ) : null}
                         </div>
 
-                        <p className="text-sm font-medium text-slate-800">
+                        <p className="text-sm font-semibold text-ink-900">
                           {formatItemsList(order.items)}
                         </p>
 
-                        <p className="text-xs text-slate-500">
-                          Total: <strong className="text-slate-900">{formatCurrency(order.total)}</strong>{' '}
+                        <p className="text-xs text-ink-500">
+                          Total:{' '}
+                          <strong className="font-display text-ink-900">
+                            {formatCurrency(order.total)}
+                          </strong>{' '}
                           • Placed: {formatDateTime(order.createdAt)} • Updated:{' '}
                           {formatDateTime(order.updatedAt)}
                         </p>
 
                         {actions.some((a) => a.hint) ? (
-                          <p className="text-[11px] font-medium text-amber-700">
+                          <p className="text-[11px] font-semibold text-saffron-700">
                             {actions.find((a) => a.hint)?.hint}
                           </p>
                         ) : null}
@@ -385,10 +411,11 @@ export function RestaurantDashboardPage() {
               </div>
 
               {pagination.totalPages > 1 ? (
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 pt-4 text-xs text-ink-600">
                   <span>
-                    Page <strong>{pagination.page}</strong> of{' '}
-                    <strong>{pagination.totalPages}</strong> ({pagination.total} orders)
+                    Page <strong className="text-ink-900">{pagination.page}</strong> of{' '}
+                    <strong className="text-ink-900">{pagination.totalPages}</strong> (
+                    {pagination.total} orders)
                   </span>
                   <div className="flex gap-2">
                     <Button
@@ -397,7 +424,7 @@ export function RestaurantDashboardPage() {
                       disabled={pagination.page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                     >
-                      Previous
+                      <ChevronLeft className="h-3.5 w-3.5" /> Previous
                     </Button>
                     <Button
                       variant="secondary"
@@ -405,7 +432,7 @@ export function RestaurantDashboardPage() {
                       disabled={pagination.page >= pagination.totalPages}
                       onClick={() => setPage((p) => p + 1)}
                     >
-                      Next
+                      Next <ChevronRight className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -437,7 +464,7 @@ export function RestaurantDashboardPage() {
           })
         }
       >
-        <label htmlFor="rest-cancel-reason" className="block text-xs font-semibold text-slate-700">
+        <label htmlFor="rest-cancel-reason" className="block text-xs font-semibold text-ink-700">
           Cancellation reason (optional)
         </label>
         <textarea
@@ -447,7 +474,7 @@ export function RestaurantDashboardPage() {
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
           placeholder="e.g. Item out of stock"
-          className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
+          className="mt-1.5 w-full rounded-xl border border-cream-200 bg-cream-50/50 px-3 py-2 text-sm text-ink-900 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
         />
       </ConfirmDialog>
     </div>

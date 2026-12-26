@@ -133,10 +133,12 @@ export function OrderDetailsPage() {
   if (isError) {
     return (
       <Card>
-        <CardBody className="space-y-4 py-10 text-center">
-          <XCircle className="mx-auto h-10 w-10 text-rose-500" />
-          <h2 className="text-lg font-semibold text-slate-900">Unable to load order</h2>
-          <p className="text-sm text-slate-600">{getErrorMessage(error)}</p>
+        <CardBody className="space-y-4 py-12 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+            <XCircle className="h-7 w-7" />
+          </div>
+          <h2 className="font-display text-lg font-bold text-ink-900">Unable to load order</h2>
+          <p className="text-sm text-ink-600">{getErrorMessage(error)}</p>
           <div className="flex justify-center gap-2">
             <Button variant="secondary" onClick={() => navigate(-1)}>
               <ArrowLeft className="h-4 w-4" /> Go Back
@@ -153,28 +155,30 @@ export function OrderDetailsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-ink-500 transition hover:text-ink-900"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Order Details</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+              Order Details
+            </h1>
             <StatusBadge status={order.status} />
             <StatusBadge status={order.paymentStatus} />
           </div>
-          <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
+          <div className="mt-1.5 flex items-center gap-2 text-xs text-ink-500">
+            <code className="rounded-lg bg-cream-200/70 px-2 py-0.5 font-mono text-ink-700">
               {order.id}
             </code>
             <button
               type="button"
               onClick={() => copyText(order.id, 'Order ID')}
-              className="rounded p-1 hover:bg-slate-200/70"
+              className="rounded-lg p-1 text-ink-500 transition hover:bg-cream-200 hover:text-ink-900"
               aria-label="Copy Order ID"
             >
               <Copy className="h-3.5 w-3.5" />
@@ -208,7 +212,7 @@ export function OrderDetailsPage() {
         <CardBody className="space-y-4">
           <OrderStepper status={order.status} />
           {actions.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-start gap-2.5 border-t border-cream-200 pt-4">
               {actions.map((action) => (
                 <div key={action.status} className="flex flex-col gap-1">
                   <Button
@@ -226,7 +230,7 @@ export function OrderDetailsPage() {
                     {action.label}
                   </Button>
                   {action.hint ? (
-                    <span className="text-[11px] text-slate-500">{action.hint}</span>
+                    <span className="text-[11px] text-ink-500">{action.hint}</span>
                   ) : null}
                 </div>
               ))}
@@ -238,11 +242,14 @@ export function OrderDetailsPage() {
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <Card>
-            <CardHeader title="Order Items" subtitle="Server-verified prices from restaurant menu." />
+            <CardHeader
+              title="Order Items"
+              subtitle="Server-verified prices from the restaurant menu."
+            />
             <CardBody className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500">
+                  <thead className="border-b border-cream-200 bg-cream-50/80 text-xs font-semibold uppercase tracking-wide text-ink-500">
                     <tr>
                       <th className="px-5 py-3">Item</th>
                       <th className="px-5 py-3 text-right">Qty</th>
@@ -250,29 +257,32 @@ export function OrderDetailsPage() {
                       <th className="px-5 py-3 text-right">Subtotal</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-cream-100">
                     {(order.items || []).map((item) => (
                       <tr key={item.itemId}>
-                        <td className="px-5 py-3">
-                          <p className="font-medium text-slate-900">{item.name}</p>
-                          <p className="font-mono text-[11px] text-slate-400">{item.itemId}</p>
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-ink-900">{item.name}</p>
+                          <p className="font-mono text-[11px] text-ink-500">{item.itemId}</p>
                         </td>
-                        <td className="px-5 py-3 text-right text-slate-700">{item.quantity}</td>
-                        <td className="px-5 py-3 text-right text-slate-700">
+                        <td className="px-5 py-3.5 text-right text-ink-700">{item.quantity}</td>
+                        <td className="px-5 py-3.5 text-right text-ink-700">
                           {formatCurrency(item.price)}
                         </td>
-                        <td className="px-5 py-3 text-right font-semibold text-slate-900">
+                        <td className="px-5 py-3.5 text-right font-semibold text-ink-900">
                           {formatCurrency(item.subtotal)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot className="border-t border-slate-200 bg-slate-50">
+                  <tfoot className="border-t border-cream-200 bg-cream-50/80">
                     <tr>
-                      <td colSpan={3} className="px-5 py-3 text-right text-sm font-semibold text-slate-700">
+                      <td
+                        colSpan={3}
+                        className="px-5 py-3.5 text-right text-sm font-semibold text-ink-700"
+                      >
                         Total (Backend Calculated)
                       </td>
-                      <td className="px-5 py-3 text-right text-base font-bold text-slate-900">
+                      <td className="px-5 py-3.5 text-right font-display text-lg font-extrabold text-ink-900">
                         {formatCurrency(order.total)}
                       </td>
                     </tr>
@@ -283,7 +293,10 @@ export function OrderDetailsPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Delivery Map" subtitle="Destination coordinates stored on the order." />
+            <CardHeader
+              title="Delivery Map"
+              subtitle="Destination coordinates stored on the order."
+            />
             <CardBody>
               <DeliveryMap deliveryLocation={order.deliveryLocation} heightClass="h-[280px]" />
             </CardBody>
@@ -295,46 +308,46 @@ export function OrderDetailsPage() {
             <CardHeader title="Order Summary" />
             <CardBody>
               <dl className="space-y-3 text-sm">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Status</dt>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-ink-500">Status</dt>
                   <dd>
                     <StatusBadge status={order.status} />
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Payment</dt>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-ink-500">Payment</dt>
                   <dd>
                     <StatusBadge status={order.paymentStatus} />
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Restaurant ID</dt>
-                  <dd className="truncate font-mono text-xs text-slate-800">{order.restaurantId}</dd>
+                  <dt className="text-ink-500">Restaurant ID</dt>
+                  <dd className="truncate font-mono text-xs text-ink-800">{order.restaurantId}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Customer ID</dt>
-                  <dd className="truncate font-mono text-xs text-slate-800">{order.customerId}</dd>
+                  <dt className="text-ink-500">Customer ID</dt>
+                  <dd className="truncate font-mono text-xs text-ink-800">{order.customerId}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Assigned Rider</dt>
-                  <dd className="truncate font-mono text-xs text-slate-800">
+                  <dt className="text-ink-500">Assigned Rider</dt>
+                  <dd className="truncate font-mono text-xs text-ink-800">
                     {order.riderId || 'Not assigned yet'}
                   </dd>
                 </div>
                 {order.deliveryLocation?.address ? (
-                  <div className="border-t border-slate-100 pt-3">
-                    <dt className="text-xs text-slate-500">Delivery Address</dt>
-                    <dd className="mt-1 text-xs font-medium text-slate-800">
+                  <div className="border-t border-cream-200 pt-3">
+                    <dt className="text-xs font-medium text-ink-500">Delivery Address</dt>
+                    <dd className="mt-1 text-xs font-semibold text-ink-800">
                       {order.deliveryLocation.address}
                     </dd>
                   </div>
                 ) : null}
                 {order.cancellationReason ? (
-                  <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                     <strong>Cancellation reason:</strong> {order.cancellationReason}
                   </div>
                 ) : null}
-                <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <div className="border-t border-cream-200 pt-3 text-xs text-ink-500">
                   <p>Created: {formatDateTime(order.createdAt)}</p>
                   <p className="mt-1">Updated: {formatDateTime(order.updatedAt)}</p>
                 </div>
@@ -361,7 +374,7 @@ export function OrderDetailsPage() {
           })
         }
       >
-        <label htmlFor="cancel-reason" className="block text-xs font-semibold text-slate-700">
+        <label htmlFor="cancel-reason" className="block text-xs font-semibold text-ink-700">
           Cancellation reason (optional)
         </label>
         <textarea
@@ -371,7 +384,7 @@ export function OrderDetailsPage() {
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
           placeholder="e.g. Changed delivery plan"
-          className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-tomato-500 focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
+          className="mt-1.5 w-full rounded-xl border border-cream-200 bg-cream-50/50 px-3 py-2 text-sm text-ink-900 focus:border-tomato-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-500/20"
         />
       </ConfirmDialog>
     </div>

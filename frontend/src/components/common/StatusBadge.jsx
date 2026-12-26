@@ -1,32 +1,32 @@
 import { cn } from '../../utils';
 
 const STATUS_STYLES = {
-  PLACED: 'bg-sky-50 text-sky-700 ring-sky-200',
-  ACCEPTED: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  READY: 'bg-amber-50 text-amber-800 ring-amber-200',
-  PICKED_UP: 'bg-violet-50 text-violet-700 ring-violet-200',
-  DELIVERED: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  CANCELLED: 'bg-rose-50 text-rose-700 ring-rose-200',
-  PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
-  PAID: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  FAILED: 'bg-rose-50 text-rose-700 ring-rose-200',
-  REFUNDED: 'bg-slate-100 text-slate-700 ring-slate-200',
-  ONLINE: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  OFFLINE: 'bg-slate-100 text-slate-600 ring-slate-200',
-  ADMIN: 'bg-slate-900 text-white ring-slate-800',
+  PLACED: 'bg-sky-50 text-sky-800 ring-sky-200/80',
+  ACCEPTED: 'bg-saffron-50 text-saffron-700 ring-saffron-200',
+  READY: 'bg-amber-50 text-amber-900 ring-amber-300/80',
+  PICKED_UP: 'bg-orange-50 text-orange-800 ring-orange-200',
+  DELIVERED: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  CANCELLED: 'bg-rose-50 text-rose-800 ring-rose-200',
+  PENDING: 'bg-saffron-50 text-saffron-700 ring-saffron-200',
+  PAID: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  FAILED: 'bg-rose-50 text-rose-800 ring-rose-200',
+  REFUNDED: 'bg-cream-100 text-ink-700 ring-cream-300',
+  ONLINE: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  OFFLINE: 'bg-cream-100 text-ink-600 ring-cream-300',
+  ADMIN: 'bg-ink-900 text-cream-50 ring-ink-800',
   CUSTOMER: 'bg-tomato-50 text-tomato-700 ring-tomato-200',
-  RESTAURANT: 'bg-amber-50 text-amber-800 ring-amber-200',
-  RIDER: 'bg-blue-50 text-blue-700 ring-blue-200',
-  UP: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  OK: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  DOWN: 'bg-rose-50 text-rose-700 ring-rose-200',
-  DEGRADED: 'bg-rose-50 text-rose-700 ring-rose-200',
-  CHECKING: 'bg-slate-100 text-slate-600 ring-slate-200',
+  RESTAURANT: 'bg-saffron-50 text-saffron-700 ring-saffron-200',
+  RIDER: 'bg-sky-50 text-sky-800 ring-sky-200',
+  UP: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  OK: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  DOWN: 'bg-rose-50 text-rose-800 ring-rose-200',
+  DEGRADED: 'bg-rose-50 text-rose-800 ring-rose-200',
+  CHECKING: 'bg-cream-100 text-ink-600 ring-cream-300',
 };
 
 export function StatusBadge({ status, className = '', dot = false }) {
   const key = String(status || '').toUpperCase();
-  const style = STATUS_STYLES[key] || 'bg-slate-100 text-slate-700 ring-slate-200';
+  const style = STATUS_STYLES[key] || 'bg-cream-100 text-ink-700 ring-cream-300';
   const label = key.replaceAll('_', ' ') || 'UNKNOWN';
 
   return (

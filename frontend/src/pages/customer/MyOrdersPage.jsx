@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Bot, MapPin, Package, PlusCircle, RefreshCw } from 'lucide-react';
+import {
+  ArrowRight,
+  Bot,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Package,
+  PlusCircle,
+  RefreshCw,
+} from 'lucide-react';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
@@ -62,12 +71,20 @@ export function MyOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Orders</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+            Order history
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+            My Orders
+          </h1>
+          <p className="mt-1 text-sm text-ink-500">
             Your complete order history retrieved live from{' '}
-            <code className="font-mono text-xs">GET /api/orders</code>.
+            <code className="rounded bg-cream-200/70 px-1.5 py-0.5 font-mono text-xs text-ink-700">
+              GET /api/orders
+            </code>
+            .
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -79,9 +96,9 @@ export function MyOrdersPage() {
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
-          <Link to="/customer/orders/new">
-            <Button>
-              <PlusCircle className="h-4 w-4" /> Create Order
+          <Link to="/customer/restaurants">
+            <Button size="sm">
+              <PlusCircle className="h-4 w-4" /> Order Again
             </Button>
           </Link>
         </div>
@@ -91,10 +108,10 @@ export function MyOrdersPage() {
 
       <Card>
         <CardHeader
-          title={`Order History (${pagination.total})`}
-          subtitle="Sorted newest first. Click any order for details, SSE tracking, or AI support."
+          title={`Orders (${pagination.total})`}
+          subtitle="Sorted newest first. Open any order for full details, live tracking, or AI support."
           action={
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {STATUS_TABS.map((tab) => (
                 <button
                   key={tab.key}
@@ -103,10 +120,10 @@ export function MyOrdersPage() {
                     setStatusFilter(tab.key);
                     setPage(1);
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                     statusFilter === tab.key
-                      ? 'bg-tomato-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-gradient-to-r from-tomato-600 to-tomato-500 text-white shadow-sm'
+                      : 'bg-cream-100 text-ink-600 hover:bg-cream-200 hover:text-ink-900'
                   }`}
                 >
                   {tab.label}
@@ -124,9 +141,9 @@ export function MyOrdersPage() {
           ) : ordersQuery.isError ? (
             <div
               role="alert"
-              className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-6 text-center"
+              className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-6 text-center"
             >
-              <p className="text-sm font-medium text-rose-700">
+              <p className="text-sm font-semibold text-rose-700">
                 {getErrorMessage(ordersQuery.error, 'Failed to load order history')}
               </p>
               <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
@@ -136,9 +153,7 @@ export function MyOrdersPage() {
           ) : orders.length === 0 ? (
             <EmptyState
               icon={Package}
-              title={
-                statusFilter === 'ALL' ? 'No orders yet' : `No ${statusFilter} orders found`
-              }
+              title={statusFilter === 'ALL' ? 'No orders yet' : `No ${statusFilter} orders found`}
               description={
                 statusFilter === 'ALL'
                   ? 'Place your first order from a restaurant to see it appear here.'
@@ -165,9 +180,10 @@ export function MyOrdersPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500">
+                  <thead className="border-b border-cream-200 bg-cream-50/80 text-xs font-semibold uppercase tracking-wide text-ink-500">
                     <tr>
                       <th className="px-4 py-3">Order ID</th>
                       <th className="px-4 py-3">Status</th>
@@ -177,34 +193,34 @@ export function MyOrdersPage() {
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-cream-100">
                     {orders.map((order) => (
-                      <tr key={order.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3">
+                      <tr key={order.id} className="transition hover:bg-cream-50/70">
+                        <td className="px-4 py-3.5">
                           <Link
                             to={`/orders/${order.id}`}
-                            className="font-mono text-xs font-semibold text-tomato-700 hover:underline"
+                            className="font-mono text-xs font-semibold text-tomato-600 hover:text-tomato-700 hover:underline"
                           >
                             {shortId(order.id)}
                           </Link>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <StatusBadge status={order.status} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <StatusBadge status={order.paymentStatus} />
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                        <td className="px-4 py-3.5 text-right font-display font-bold text-ink-900">
                           {formatCurrency(order.total)}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-500">
+                        <td className="px-4 py-3.5 text-xs text-ink-500">
                           {formatDateTime(order.createdAt)}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1">
                             <Link to={`/tracking/${order.id}`} title="Live Track">
                               <Button variant="ghost" size="sm">
-                                <MapPin className="h-3.5 w-3.5" />
+                                <MapPin className="h-3.5 w-3.5" /> Track
                               </Button>
                             </Link>
                             <Link to={`/support?orderId=${order.id}`} title="AI Support">
@@ -220,11 +236,60 @@ export function MyOrdersPage() {
                 </table>
               </div>
 
+              {/* Mobile card list */}
+              <div className="space-y-3 md:hidden">
+                {orders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="rounded-2xl border border-cream-200 bg-cream-50/50 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Link
+                          to={`/orders/${order.id}`}
+                          className="font-mono text-xs font-bold text-tomato-600"
+                        >
+                          {shortId(order.id)}
+                        </Link>
+                        <p className="mt-0.5 text-[11px] text-ink-500">
+                          {formatDateTime(order.createdAt)}
+                        </p>
+                      </div>
+                      <span className="font-display text-base font-bold text-ink-900">
+                        {formatCurrency(order.total)}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={order.status} />
+                      <StatusBadge status={order.paymentStatus} />
+                    </div>
+                    <div className="mt-3 flex items-center gap-2 border-t border-cream-200/80 pt-3">
+                      <Link to={`/orders/${order.id}`} className="flex-1">
+                        <Button variant="secondary" size="sm" className="w-full">
+                          Details <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </Link>
+                      <Link to={`/tracking/${order.id}`}>
+                        <Button variant="ghost" size="sm" aria-label="Live Track">
+                          <MapPin className="h-4 w-4" />
+                        </Button>
+                      </Link>
+                      <Link to={`/support?orderId=${order.id}`}>
+                        <Button variant="ghost" size="sm" aria-label="AI Support">
+                          <Bot className="h-4 w-4" />
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               {pagination.totalPages > 1 ? (
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 pt-4 text-xs text-ink-600">
                   <span>
-                    Page <strong>{pagination.page}</strong> of{' '}
-                    <strong>{pagination.totalPages}</strong> ({pagination.total} orders)
+                    Page <strong className="text-ink-900">{pagination.page}</strong> of{' '}
+                    <strong className="text-ink-900">{pagination.totalPages}</strong> (
+                    {pagination.total} orders)
                   </span>
                   <div className="flex gap-2">
                     <Button
@@ -233,7 +298,7 @@ export function MyOrdersPage() {
                       disabled={pagination.page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                     >
-                      Previous
+                      <ChevronLeft className="h-3.5 w-3.5" /> Previous
                     </Button>
                     <Button
                       variant="secondary"
@@ -241,7 +306,7 @@ export function MyOrdersPage() {
                       disabled={pagination.page >= pagination.totalPages}
                       onClick={() => setPage((p) => p + 1)}
                     >
-                      Next
+                      Next <ChevronRight className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>

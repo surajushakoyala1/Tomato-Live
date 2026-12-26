@@ -32,8 +32,9 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
-        <p className="text-sm text-slate-500">Live account identity from GET /api/auth/me.</p>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-tomato-600">Account</p>
+        <h1 className="mt-1 font-display text-3xl font-extrabold text-ink-900">My Profile</h1>
+        <p className="mt-1 text-sm text-ink-500">Live account identity from GET /api/auth/me.</p>
       </div>
 
       <Card>
@@ -46,32 +47,33 @@ export function ProfilePage() {
             </Button>
           }
         />
-        <CardBody>
+        <CardBody className="space-y-6">
+          <div className="flex items-center gap-4 rounded-2xl bg-cream-50 p-4 ring-1 ring-cream-200/80">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-tomato-500 to-orange-500 font-display text-xl font-extrabold text-white shadow-warm">
+              {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-display text-lg font-bold text-ink-900">
+                {user?.name || '—'}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <StatusBadge status={user?.role} />
+                <span className="truncate text-xs text-ink-500">{user?.email || '—'}</span>
+              </div>
+            </div>
+          </div>
+
           <dl className="grid gap-5 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-medium text-slate-500">Name</dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900">{user?.name || '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Role</dt>
-              <dd className="mt-1">
-                <StatusBadge status={user?.role} />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Email</dt>
-              <dd className="mt-1 text-sm text-slate-800">{user?.email || '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">User ID</dt>
-              <dd className="mt-1 flex items-center gap-2">
-                <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-ink-500">User ID</dt>
+              <dd className="mt-1.5 flex items-center gap-2">
+                <code className="rounded-lg bg-cream-100 px-2.5 py-1 font-mono text-xs text-ink-800">
                   {user?.id || '—'}
                 </code>
                 <button
                   type="button"
                   onClick={copyId}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-lg p-1.5 text-ink-400 hover:bg-cream-100 hover:text-ink-700"
                   aria-label="Copy User ID"
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -79,12 +81,20 @@ export function ProfilePage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Created At</dt>
-              <dd className="mt-1 text-sm text-slate-700">{formatDateTime(user?.createdAt)}</dd>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-ink-500">Email</dt>
+              <dd className="mt-1.5 text-sm font-medium text-ink-800">{user?.email || '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Updated At</dt>
-              <dd className="mt-1 text-sm text-slate-700">{formatDateTime(user?.updatedAt)}</dd>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                Created At
+              </dt>
+              <dd className="mt-1.5 text-sm text-ink-700">{formatDateTime(user?.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-ink-500">
+                Updated At
+              </dt>
+              <dd className="mt-1.5 text-sm text-ink-700">{formatDateTime(user?.updatedAt)}</dd>
             </div>
           </dl>
         </CardBody>

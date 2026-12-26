@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Activity, Database, Package, Search, Server, Zap } from 'lucide-react';
+import { Activity, Database, Package, Search, Server, Shield, Zap } from 'lucide-react';
 import { healthService } from '../../services/healthService';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
@@ -73,8 +73,13 @@ export function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admin Operations Dashboard</h1>
-        <p className="text-sm text-slate-500">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+          <Shield className="h-3.5 w-3.5" /> Operations Control
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+          Admin Operations Dashboard
+        </h1>
+        <p className="mt-1 text-sm text-ink-500">
           Live infrastructure diagnostics and real-time order inspection (zero mock metrics).
         </p>
       </div>
@@ -84,34 +89,40 @@ export function AdminDashboardPage() {
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Express API</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p className="text-xs font-medium text-ink-500">Express API</p>
+              <p className="mt-1 font-display text-xl font-extrabold text-ink-900">
                 {healthError ? 'Offline' : services?.application?.status?.toUpperCase() || '—'}
               </p>
             </div>
-            <Server className="h-5 w-5 text-slate-400" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cream-100 text-ink-600">
+              <Server className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">MongoDB Atlas</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p className="text-xs font-medium text-ink-500">MongoDB Atlas</p>
+              <p className="mt-1 font-display text-xl font-extrabold text-ink-900">
                 {healthError ? 'Offline' : `${services?.mongodb?.latencyMs ?? '—'} ms`}
               </p>
             </div>
-            <Database className="h-5 w-5 text-slate-400" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <Database className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
         <Card>
           <CardBody className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Redis Cloud</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p className="text-xs font-medium text-ink-500">Redis Cloud</p>
+              <p className="mt-1 font-display text-xl font-extrabold text-ink-900">
                 {healthError ? 'Offline' : `${services?.redis?.latencyMs ?? '—'} ms`}
               </p>
             </div>
-            <Zap className="h-5 w-5 text-slate-400" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-tomato-50 text-tomato-600">
+              <Zap className="h-5 w-5" />
+            </div>
           </CardBody>
         </Card>
       </div>
@@ -125,7 +136,7 @@ export function AdminDashboardPage() {
       {ordersQuery.isError ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
         >
           <span>{getErrorMessage(ordersQuery.error, 'Failed to load live orders')}</span>
           <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
@@ -137,30 +148,34 @@ export function AdminDashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardBody>
-            <p className="text-xs font-medium text-slate-500">Total Orders</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
+            <p className="text-xs font-medium text-ink-500">Total Orders</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-ink-900">
               {ordersQuery.isLoading ? '—' : metrics.total}
             </p>
           </CardBody>
         </Card>
         <Card>
           <CardBody>
-            <p className="text-xs font-medium text-slate-500">Pending (PLACED)</p>
-            <p className="mt-2 text-2xl font-bold text-sky-700">{metrics.pending}</p>
+            <p className="text-xs font-medium text-ink-500">Pending (PLACED)</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-sky-700">
+              {metrics.pending}
+            </p>
           </CardBody>
         </Card>
         <Card>
           <CardBody>
-            <p className="text-xs font-medium text-slate-500">Active Deliveries</p>
-            <p className="mt-2 text-2xl font-bold text-amber-700">{metrics.active}</p>
+            <p className="text-xs font-medium text-ink-500">Active Deliveries</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-saffron-700">
+              {metrics.active}
+            </p>
           </CardBody>
         </Card>
         <Card>
           <CardBody>
-            <p className="text-xs font-medium text-slate-500">Delivered / Cancelled</p>
-            <p className="mt-2 text-2xl font-bold text-emerald-700">
+            <p className="text-xs font-medium text-ink-500">Delivered / Cancelled</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-emerald-700">
               {metrics.completed}{' '}
-              <span className="text-base font-medium text-rose-600">/ {metrics.cancelled}</span>
+              <span className="text-lg font-semibold text-rose-600">/ {metrics.cancelled}</span>
             </p>
           </CardBody>
         </Card>
@@ -204,17 +219,17 @@ export function AdminDashboardPage() {
                 description="Loaded orders will appear here."
               />
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-cream-100">
                 {orders.slice(0, 6).map((order) => (
-                  <li key={order.id} className="flex items-center justify-between gap-2 py-2.5">
+                  <li key={order.id} className="flex items-center justify-between gap-2 py-3">
                     <Link
                       to={`/orders/${order.id}`}
-                      className="font-mono text-xs font-semibold text-tomato-700 hover:underline"
+                      className="font-mono text-xs font-semibold text-tomato-600 hover:text-tomato-700 hover:underline"
                     >
                       {shortId(order.id)}
                     </Link>
                     <StatusBadge status={order.status} />
-                    <span className="text-xs font-semibold text-slate-900">
+                    <span className="font-display text-xs font-bold text-ink-900">
                       {formatCurrency(order.total)}
                     </span>
                   </li>
@@ -229,11 +244,14 @@ export function AdminDashboardPage() {
         <Card>
           <CardHeader title="Rider Fleet Overview" />
           <CardBody>
-            <div className="flex items-center gap-3 text-sm text-slate-600">
-              <Search className="h-4 w-4 text-slate-400" />
+            <div className="flex items-center gap-3 text-sm text-ink-600">
+              <Search className="h-4 w-4 shrink-0 text-ink-400" />
               <span>
                 Available / Busy rider counts require a fleet endpoint (
-                <code className="font-mono text-xs">GET /api/riders</code>).
+                <code className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-xs">
+                  GET /api/riders
+                </code>
+                ).
               </span>
             </div>
           </CardBody>
@@ -241,9 +259,11 @@ export function AdminDashboardPage() {
         <Card>
           <CardHeader title="Dispatch Queue Monitoring" />
           <CardBody>
-            <div className="flex items-center gap-3 text-sm text-slate-600">
-              <Activity className="h-4 w-4 text-slate-400" />
-              <span>BullMQ queue metrics are not yet exposed over HTTP. Workers run independently.</span>
+            <div className="flex items-center gap-3 text-sm text-ink-600">
+              <Activity className="h-4 w-4 shrink-0 text-ink-400" />
+              <span>
+                BullMQ queue metrics are not yet exposed over HTTP. Workers run independently.
+              </span>
             </div>
           </CardBody>
         </Card>

@@ -7,19 +7,24 @@ export function AdminRestaurantsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Restaurants</h1>
-        <p className="text-sm text-slate-500">Manage partner restaurants and trusted menus.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+          Partners
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+          Restaurants
+        </h1>
+        <p className="mt-1 text-sm text-ink-500">Manage partner restaurants and trusted menus.</p>
       </div>
       <BackendGapNotice
-        title="Restaurant management endpoints are not yet exposed"
-        endpoint="GET /api/restaurants, POST /api/restaurants"
-        description="To avoid fabricating data, no placeholder restaurant list is shown. Once the backend exposes read/write restaurant endpoints, this page will render them live."
+        title="Restaurant management write endpoints are not yet exposed"
+        endpoint="POST /api/restaurants"
+        description="To avoid fabricating data, no placeholder admin management table is shown. Customers can browse active restaurants via GET /api/restaurants; once write endpoints are exposed, this page will manage them live."
       />
       <Card>
         <CardBody>
           <EmptyState
             icon={Store}
-            title="No restaurant listing endpoint connected"
+            title="Read-only restaurant catalog available"
             description="Existing backend validates restaurants internally during POST /api/orders and POST /api/orders/:id/status."
           />
         </CardBody>
@@ -32,8 +37,13 @@ export function AdminRidersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Riders</h1>
-        <p className="text-sm text-slate-500">Monitor rider online status, capacity, and assignments.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">Fleet</p>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+          Riders
+        </h1>
+        <p className="mt-1 text-sm text-ink-500">
+          Monitor rider online status, capacity, and assignments.
+        </p>
       </div>
       <BackendGapNotice
         title="Rider fleet listing endpoint is not yet exposed"
@@ -57,8 +67,15 @@ export function AdminAnalyticsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Analytics</h1>
-        <p className="text-sm text-slate-500">Dispatch latency, offer acceptance, and delivery SLA metrics.</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-tomato-600">
+          Insights
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+          Analytics
+        </h1>
+        <p className="mt-1 text-sm text-ink-500">
+          Dispatch latency, offer acceptance, and delivery SLA metrics.
+        </p>
       </div>
       <BackendGapNotice
         title="Analytics aggregation endpoint is not yet exposed"
@@ -70,7 +87,7 @@ export function AdminAnalyticsPage() {
           <EmptyState
             icon={BarChart3}
             title="Awaiting backend metrics API"
-            description="Visit the Admin Dashboard for live API/MongoDB/Redis latency and session-order breakdowns."
+            description="Visit the Admin Dashboard for live API/MongoDB/Redis latency and order breakdowns."
           />
         </CardBody>
       </Card>
