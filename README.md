@@ -104,7 +104,7 @@ flowchart LR
   API -->|"Controlled Tool Calling"| Gemini["Gemini API"]
 ```
 
-Additional references: [docs/architecture.md](docs/architecture.md) and [docs/database-schema.md](docs/database-schema.md).
+Additional references: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/architecture.md](docs/architecture.md), and [docs/database-schema.md](docs/database-schema.md).
 
 ---
 
@@ -199,19 +199,19 @@ Never commit real secrets. Only variable names and safe placeholders are listed 
 
 ### Backend (`.env` / Render Dashboard)
 
-| Variable                 | Required | Default                | Description                                                                                              |
-| ------------------------ | -------- | ---------------------- | -------------------------------------------------------------------------------------------------------- |
-| `PORT`                   | No       | `5000`                 | HTTP server port (`1–65535`).                                                                            |
-| `NODE_ENV`               | No       | `development`          | `development`, `test`, or `production`.                                                                  |
-| `MONGODB_URI`            | Yes      | —                      | MongoDB Atlas replica-set URI (`mongodb+srv://<user>:<password>@<host>/<db>`).                           |
-| `REDIS_URL`              | Yes      | —                      | Redis connection URL (`redis://` or `rediss://`).                                                        |
-| `JWT_SECRET`             | Yes      | —                      | Strong random signing secret (`>= 16` chars; 32+ bytes recommended).                                     |
-| `JWT_EXPIRES_IN`         | No       | `1d`                   | Access token TTL.                                                                                        |
-| `WEBHOOK_SECRET`         | Yes      | `whsec_aiopen_r2_test` | HMAC-SHA256 webhook verification secret (`sync: false` on Render).                                       |
-| `GEMINI_API_KEY`         | No       | `""`                   | Google Gemini API key; deterministic fallback activates if absent or failing.                            |
-| `RUN_WORKERS_IN_PROCESS` | No       | `true`                 | Runs dispatch, offer-expiry, and rider-presence workers inside `src/server.js`.                          |
-| `CORS_ORIGIN`            | No       | `""`                   | Comma-separated allowed browser origins (blocks cross-origin browser requests if empty in production).   |
-| `ENABLE_EVAL_ENDPOINT`   | No       | `false`                | Feature flag for `POST /api/eval/actors`. **Must remain `false` outside the authorized grading window.** |
+| Variable                 | Required | Default                 | Description                                                                                              |
+| ------------------------ | -------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `PORT`                   | No       | `5000`                  | HTTP server port (`1–65535`).                                                                            |
+| `NODE_ENV`               | No       | `development`           | `development`, `test`, or `production`.                                                                  |
+| `MONGODB_URI`            | Yes      | —                       | MongoDB Atlas replica-set URI (`mongodb+srv://<user>:<password>@<host>/<db>`).                           |
+| `REDIS_URL`              | Yes      | —                       | Redis connection URL (`redis://` or `rediss://`).                                                        |
+| `JWT_SECRET`             | Yes      | —                       | Strong random signing secret (`>= 16` chars; 32+ bytes recommended).                                     |
+| `JWT_EXPIRES_IN`         | No       | `1d`                    | Access token TTL.                                                                                        |
+| `WEBHOOK_SECRET`         | Yes      | `<your-webhook-secret>` | HMAC-SHA256 webhook verification secret (`sync: false` on Render).                                       |
+| `GEMINI_API_KEY`         | No       | `""`                    | Google Gemini API key; deterministic fallback activates if absent or failing.                            |
+| `RUN_WORKERS_IN_PROCESS` | No       | `true`                  | Runs dispatch, offer-expiry, and rider-presence workers inside `src/server.js`.                          |
+| `CORS_ORIGIN`            | No       | `""`                    | Comma-separated allowed browser origins (blocks cross-origin browser requests if empty in production).   |
+| `ENABLE_EVAL_ENDPOINT`   | No       | `false`                 | Feature flag for `POST /api/eval/actors`. **Must remain `false` outside the authorized grading window.** |
 
 ### Frontend (`frontend/.env` / Vercel Dashboard)
 
@@ -439,7 +439,77 @@ npm run worker:presence   # Rider 60s offline detection sweep
 
 ---
 
-## 20. Interview Discussion Topics & Future Improvements
+## 20. Safe Demo & Test Login Instructions
+
+No hardcoded production credentials are committed or published in this repository. To test the application safely without exposing real user accounts:
+
+1. **Create fresh test accounts** via the Register page (`/register`) or `POST /api/auth/register`:
+   - One `CUSTOMER` account (to browse menus, place orders, track over SSE, and ask AI support).
+   - One `RESTAURANT` account (to accept paid orders and mark them `READY`).
+   - One `RIDER` account (automatically receives a durable `RiderProfile` capacity record on registration).
+   - _Note:_ Self-registration as `ADMIN` is blocked by design (`400`/`403`).
+2. **Seed sample restaurants (local development only):**
+   ```bash
+   npm run seed:restaurants -- --owner-email=<your-test-restaurant-email>
+   ```
+   The seed script strictly refuses to run when `NODE_ENV=production`.
+3. **Simulate payment locally (development only):**
+   With the local backend running (`npm run dev`), run:
+   ```bash
+   npm run simulate:payment -- --order-id=<24-hex-order-id> --amount=<order-total>
+   ```
+   The simulator refuses `NODE_ENV=production` and non-loopback URLs.
+4. **Automated grading:** When `ENABLE_EVAL_ENDPOINT=true` is enabled **only** during the authorized grading window, the evaluator may call `POST /api/eval/actors` to provision isolated test riders, restaurants, and customers with JWTs.
+
+---
+
+## 21. Feature Status Matrix
+
+| Feature                                                                      | Status              | Notes                                                                                                                                                                 |
+| ---------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JWT Auth, bcrypt & RBAC (`CUSTOMER/RESTAURANT/RIDER/ADMIN`)                  | **Implemented**     | Verified by Jest (`tests/auth.test.js`); live `/api/auth/me` returns `401` when unauthenticated.                                                                      |
+| Server-priced idempotent orders (`POST /api/orders`)                         | **Implemented**     | SHA-256 payload hash, replay header, concurrent duplicate safety (`tests/orders.test.js`).                                                                            |
+| Role-scoped order history (`GET /api/orders`)                                | **Implemented**     | Query-spoofing protection, pagination (`limit <= 50`), status filter (`tests/orders.test.js`).                                                                        |
+| Restaurant catalog, menu & incoming-orders feed                              | **Implemented**     | Public active catalog + owner-only `GET /api/restaurants/:id/orders` (`tests/restaurants.test.js`).                                                                   |
+| Order state machine & cancellations                                          | **Implemented**     | `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`; payment gate before accept.                                                                                  |
+| Atomic Redis GEO GPS updates & 60s offline detection                         | **Implemented**     | `UPDATE_LOCATION_IF_NEWER_LUA` + `riderPresence.worker.js` (`tests/riders.test.js`).                                                                                  |
+| BullMQ async dispatch, 30s expiry & `READY` recovery                         | **Implemented**     | Distributed locks, MongoDB transactions, partial unique indexes (`tests/dispatch.test.js`).                                                                           |
+| Exact assessment hooks (`eval/actors`, `riders/:id/offers`)                  | **Implemented**     | Verified by unit/integration tests; `ENABLE_EVAL_ENDPOINT` stays `false` outside grading.                                                                             |
+| HMAC-SHA256 payment webhook verification                                     | **Implemented**     | Raw-body verification + replay protection (`tests/payments.test.js`).                                                                                                 |
+| SSE live tracking & Haversine ETA                                            | **Partial**         | Snapshot + live Redis Pub/Sub events work; historical replay by `Last-Event-ID` is not implemented.                                                                   |
+| Gemini AI support & deterministic fallback                                   | **Partial**         | Tool calling, prompt-injection guards & fallback pass mocked tests; live Gemini call was not re-probed in the read-only audit.                                        |
+| Admin dashboard                                                              | **Partial**         | Live health & order management implemented; `AdminRestaurantsPage`, `AdminRidersPage`, and `AdminAnalyticsPage` are placeholders pending dedicated backend endpoints. |
+| Live infrastructure 100-rider / 300-order load test                          | **Partial**         | Verified via in-memory simulator (`npm run simulate:stress`); **not** executed against live Atlas/Redis/Render.                                                       |
+| Real payment gateway (Razorpay / Stripe) checkout                            | **Not Implemented** | Only mock webhook ingestion (`MOCK_GATEWAY`) and loopback dev simulator exist.                                                                                        |
+| Dedicated admin fleet/metrics APIs (`GET /api/riders`, `/api/admin/metrics`) | **Not Implemented** | Placeholder UI views remain honestly labeled.                                                                                                                         |
+| Road-network routing ETA (OSRM / Google Routes)                              | **Not Implemented** | Pluggable ETA interface uses Haversine × `1.35` approximation.                                                                                                        |
+
+---
+
+## 22. AI Usage Log
+
+### Runtime AI Integration (Application Feature)
+
+- **Provider & SDK:** Google Gemini API via official `@google/genai` SDK (`gemini-3.5-flash-lite`, configurable via `GEMINI_API_KEY`).
+- **Endpoint:** `POST /api/support/ask` (requires owning `CUSTOMER` or `ADMIN` JWT).
+- **Controlled Backend Tools (exact names preserved):**
+  1. `getOrderDetails`
+  2. `getRiderLocation`
+  3. `calculateETA`
+  4. `getOrderTimeline`
+  5. `classifyDelay` (deterministic rule-based classifier)
+- **Safety & Grounding:** Order ownership is verified before calling Gemini; every tool validates arguments and pins execution strictly to the pre-authorized `orderId` to block prompt injection; missing location/ETA data is reported explicitly as unverifiable.
+- **Deterministic Fallback:** When `GEMINI_API_KEY` is absent or the upstream Gemini call fails, the backend responds using verified MongoDB/Redis data only (`fallbackUsed: true`) without exposing secrets or inventing facts.
+
+### Development AI Assistance
+
+- An AI coding assistant was used during development to help scaffold modules, review architecture and security invariants, draft automated tests, diagnose deployment issues, and maintain documentation.
+- Every generated change was reviewed against the codebase contracts and verified through local Prettier, ESLint, Jest (`15/15` suites, `136/136` tests), frontend tests (`18/18`), and Vite production builds (`2215` modules).
+- Live Gemini API usage statistics, token counts, and production latency metrics are **not** fabricated or claimed here.
+
+---
+
+## 23. Interview Discussion Topics & Future Improvements
 
 - **Key trade-offs to discuss:**
   - Single Render Docker process (`RUN_WORKERS_IN_PROCESS=true`) for ₹0 hosting vs. independent horizontally scaled API and worker containers.
