@@ -405,6 +405,73 @@ export const openApiSpec = {
       },
     },
     '/api/orders': {
+      get: {
+        tags: ['Orders'],
+        summary: 'List orders scoped strictly by authenticated user role with pagination',
+        description:
+          'CUSTOMER receives only their own orders, RESTAURANT receives only orders for owned restaurants, RIDER receives only assigned orders, and ADMIN receives all orders. Client-supplied ownership query parameters are ignored.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'page',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+          },
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: {
+              type: 'string',
+              enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+            },
+          },
+        ],
+        responses: {
+          200: {
+            description: 'Paginated orders sorted newest-first without sensitive fields',
+            content: {
+              'application/json': {
+                example: {
+                  orders: [
+                    {
+                      id: '676c1234abcd5678ef900099',
+                      status: 'PLACED',
+                      total: 598,
+                      paymentStatus: 'PENDING',
+                      customerId: '676c1234abcd5678ef900010',
+                      restaurantId: '676c1234abcd5678ef900001',
+                      riderId: null,
+                      items: [
+                        {
+                          itemId: 'item_biryani_1',
+                          name: 'Hyderabadi Chicken Dum Biryani',
+                          price: 299,
+                          quantity: 2,
+                          subtotal: 598,
+                        },
+                      ],
+                      deliveryLocation: { lat: 17.493, lng: 78.399, address: 'Hitech City' },
+                      createdAt: '2026-12-26T10:00:00.000Z',
+                      updatedAt: '2026-12-26T10:00:00.000Z',
+                    },
+                  ],
+                  pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+                },
+              },
+            },
+          },
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
       post: {
         tags: ['Orders'],
         summary: 'Create an order idempotently with trusted server-side pricing',

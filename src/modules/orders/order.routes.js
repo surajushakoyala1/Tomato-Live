@@ -4,6 +4,7 @@ import { validate } from '../../middleware/validate.js';
 import { ROLES } from '../auth/auth.constants.js';
 import {
   createOrderSchema,
+  listOrdersQuerySchema,
   orderIdParamsSchema,
   updateOrderStatusSchema,
 } from './order.validator.js';
@@ -19,6 +20,8 @@ export function createOrderRouter({
   const router = Router();
   const controller = createOrderController(service);
   const trackingController = createTrackingController(trackingOptions);
+
+  router.get('/', authenticate, validate({ query: listOrdersQuerySchema }), controller.listOrders);
 
   router.post(
     '/',

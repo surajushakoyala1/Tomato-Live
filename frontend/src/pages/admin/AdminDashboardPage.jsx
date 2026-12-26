@@ -1,16 +1,18 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Activity, Database, Package, Search, Server, Zap } from 'lucide-react';
 import { healthService } from '../../services/healthService';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
+import { computeOrderMetrics, normalizeOrdersPage } from '../../utils/orderHistory';
 import { formatCurrency, getErrorMessage, shortId } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { BackendGapNotice } from '../../components/common/BackendGapNotice';
+import { Button } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ChartFallback } from '../../components/common/RouteFallback';
 import { OrderLookupCard } from '../../components/orders/OrderLookupCard';
@@ -18,7 +20,8 @@ import { OrderLookupCard } from '../../components/orders/OrderLookupCard';
 const OrderStatusChart = lazy(() => import('../../components/charts/OrderStatusChart'));
 
 export function AdminDashboardPage() {
-  const { orderIds, addOrder } = useSessionOrders();
+  const queryClient = useQueryClient();
+  const { addOrder } = useSessionOrders();
   const [lookingUp, setLookingUp] = useState(false);
 
   const { data: health, isError: healthError } = useQuery({
@@ -27,38 +30,21 @@ export function AdminDashboardPage() {
     refetchInterval: 15_000,
   });
 
-  const orderQueries = useQueries({
-    queries: orderIds.map((id) => ({
-      queryKey: ['order', id],
-      queryFn: ({ signal }) => orderService.getOrderById(id, { signal }),
-      retry: 1,
-    })),
+  const ordersQuery = useQuery({
+    queryKey: ['orders-history', 1, 'ADMIN_OVERVIEW'],
+    queryFn: ({ signal }) => orderService.listOrders({ page: 1, limit: 50, signal }),
+    refetchInterval: 15_000,
   });
 
-  const orders = orderQueries.map((q) => q.data).filter(Boolean);
+  const { orders, pagination } = useMemo(
+    () => normalizeOrdersPage(ordersQuery.data, { fallbackPage: 1, fallbackLimit: 50 }),
+    [ordersQuery.data]
+  );
 
-  const metrics = useMemo(() => {
-    const counts = {
-      total: orders.length,
-      pending: 0,
-      active: 0,
-      completed: 0,
-      cancelled: 0,
-    };
-    for (const order of orders) {
-      if (order.status === ORDER_STATUS.PLACED) counts.pending += 1;
-      if (
-        order.status === ORDER_STATUS.ACCEPTED ||
-        order.status === ORDER_STATUS.READY ||
-        order.status === ORDER_STATUS.PICKED_UP
-      ) {
-        counts.active += 1;
-      }
-      if (order.status === ORDER_STATUS.DELIVERED) counts.completed += 1;
-      if (order.status === ORDER_STATUS.CANCELLED) counts.cancelled += 1;
-    }
-    return counts;
-  }, [orders]);
+  const metrics = useMemo(
+    () => computeOrderMetrics(orders, pagination.total),
+    [orders, pagination.total]
+  );
 
   const chartData = useMemo(() => {
     const byStatus = Object.values(ORDER_STATUS).map((status) => ({
@@ -72,8 +58,9 @@ export function AdminDashboardPage() {
     setLookingUp(true);
     try {
       const order = await orderService.getOrderById(orderId);
+      queryClient.setQueryData(['order', order.id], order);
       addOrder(order.id);
-      toast.success(`Added order ${shortId(order.id)} to session monitor`);
+      toast.success(`Loaded order ${shortId(order.id)}`);
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -130,16 +117,30 @@ export function AdminDashboardPage() {
       </div>
 
       <BackendGapNotice
-        title="Global aggregate metrics & fleet listing endpoints are not exposed yet"
-        endpoint="GET /api/admin/metrics, GET /api/orders, GET /api/riders, GET /api/restaurants"
-        description="The KPI counts and chart below strictly reflect real orders fetched via GET /api/orders/:id in this browser session — no simulated or hardcoded analytics are displayed."
+        title="Global fleet listing & queue metrics endpoints are not exposed yet"
+        endpoint="GET /api/admin/metrics, GET /api/riders"
+        description="Orders below are loaded live from GET /api/orders (latest 50 orders; total count reflects the full database). Status breakdown charts reflect the loaded page — no simulated metrics are displayed."
       />
+
+      {ordersQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+        >
+          <span>{getErrorMessage(ordersQuery.error, 'Failed to load live orders')}</span>
+          <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardBody>
-            <p className="text-xs font-medium text-slate-500">Session Orders Loaded</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{metrics.total}</p>
+            <p className="text-xs font-medium text-slate-500">Total Orders</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900">
+              {ordersQuery.isLoading ? '—' : metrics.total}
+            </p>
           </CardBody>
         </Card>
         <Card>
@@ -176,7 +177,7 @@ export function AdminDashboardPage() {
         <Card className="lg:col-span-3">
           <CardHeader
             title="Order Status Distribution"
-            subtitle="Computed strictly from real orders loaded in this session."
+            subtitle="Computed strictly from the latest 50 orders returned by GET /api/orders."
           />
           <CardBody>
             {orders.length === 0 ? (

@@ -1,5 +1,6 @@
 import { api } from './api';
 import { extractCreatedOrder } from '../utils/apiConfig';
+import { buildOrdersListParams } from '../utils/orderHistory';
 
 export const orderService = {
   async createOrder({ restaurantId, items, deliveryLocation, idempotencyKey }) {
@@ -32,6 +33,12 @@ export const orderService = {
     });
 
     return parsed;
+  },
+
+  async listOrders({ page = 1, limit = 20, status = 'ALL', signal } = {}) {
+    const params = buildOrdersListParams({ page, limit, status });
+    const { data } = await api.get('/api/orders', { params, signal });
+    return data; // { orders, pagination }
   },
 
   async getOrderById(orderId, { signal } = {}) {

@@ -64,9 +64,47 @@ function createOrderTestHarness() {
     },
   };
 
+  function matchesOrderFilter(doc, filter = {}) {
+    if (filter.customerId && String(doc.customerId) !== String(filter.customerId)) {
+      return false;
+    }
+    if (filter.riderId !== undefined) {
+      if (filter.riderId === null) {
+        if (doc.riderId !== null && doc.riderId !== undefined) return false;
+      } else if (String(doc.riderId) !== String(filter.riderId)) {
+        return false;
+      }
+    }
+    if (filter.restaurantId) {
+      if (typeof filter.restaurantId === 'object' && Array.isArray(filter.restaurantId.$in)) {
+        const allowed = new Set(filter.restaurantId.$in.map(String));
+        if (!allowed.has(String(doc.restaurantId))) return false;
+      } else if (String(doc.restaurantId) !== String(filter.restaurantId)) {
+        return false;
+      }
+    }
+    if (filter.status && doc.status !== filter.status) {
+      return false;
+    }
+    return true;
+  }
+
   const RestaurantModel = {
     async findById(id) {
       return restaurants.get(String(id)) ?? null;
+    },
+    find(filter = {}) {
+      const list = [...restaurants.values()].filter((doc) => {
+        if (filter.ownerId && String(doc.ownerId) !== String(filter.ownerId)) {
+          return false;
+        }
+        return true;
+      });
+      return {
+        async select() {
+          return list;
+        },
+      };
     },
   };
 
@@ -87,6 +125,42 @@ function createOrderTestHarness() {
     },
     async findById(id) {
       return orders.get(String(id)) ?? null;
+    },
+    find(filter = {}) {
+      let result = [...orders.values()].filter((doc) => matchesOrderFilter(doc, filter));
+      let skipCount = 0;
+      let limitCount = result.length;
+
+      const chain = {
+        sort(spec = {}) {
+          if (spec.createdAt === -1) {
+            result = [...result].sort((a, b) => {
+              const timeDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+              if (timeDiff !== 0) return timeDiff;
+              return String(b._id ?? b.id).localeCompare(String(a._id ?? a.id));
+            });
+          }
+          return chain;
+        },
+        skip(n) {
+          skipCount = n;
+          return chain;
+        },
+        limit(n) {
+          limitCount = n;
+          return chain;
+        },
+        then(resolve, reject) {
+          return Promise.resolve(result.slice(skipCount, skipCount + limitCount)).then(
+            resolve,
+            reject
+          );
+        },
+      };
+      return chain;
+    },
+    async countDocuments(filter = {}) {
+      return [...orders.values()].filter((doc) => matchesOrderFilter(doc, filter)).length;
     },
     async findOneAndUpdate(filter, update) {
       const existing = orders.get(String(filter._id));
@@ -701,6 +775,201 @@ describe('Phase 3 – Order Management System', () => {
         .send({ status: ORDER_STATUS.CANCELLED, reason: 'Out of ingredients' });
       expect(restCancelAccepted.status).toBe(200);
       expect(restCancelAccepted.body.status).toBe(ORDER_STATUS.CANCELLED);
+    });
+  });
+
+  describe('GET /api/orders', () => {
+    function seedHistoryScenario() {
+      const harness = createOrderTestHarness();
+      const {
+        orders,
+        customer,
+        otherCustomer,
+        restaurant,
+        otherRestaurantOwner,
+        rider,
+        otherRider,
+      } = harness;
+      const otherRestId = new mongoose.Types.ObjectId().toString();
+
+      // Add a restaurant owned by otherRestaurantOwner directly into the map via valid order references
+      // and create orders with explicit createdAt timestamps to verify newest-first ordering.
+      const baseTime = new Date('2026-12-26T10:00:00.000Z').getTime();
+
+      function insertOrder({ customerId, restaurantId, riderId = null, status, offsetSec, key }) {
+        const id = new mongoose.Types.ObjectId().toString();
+        const ts = new Date(baseTime + offsetSec * 1000).toISOString();
+        const doc = {
+          id,
+          _id: id,
+          customerId,
+          restaurantId,
+          riderId,
+          status,
+          paymentStatus:
+            status === ORDER_STATUS.PLACED ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
+          total: 249.5,
+          items: [
+            {
+              itemId: 'item_biryani',
+              name: 'Hyderabadi Biryani',
+              price: 249.5,
+              quantity: 1,
+              subtotal: 249.5,
+            },
+          ],
+          deliveryLocation: { lat: 17.493, lng: 78.399, address: 'Hitech City' },
+          idempotencyKey: key,
+          createdAt: ts,
+          updatedAt: ts,
+        };
+        orders.set(id, doc);
+        return doc;
+      }
+
+      const o1 = insertOrder({
+        customerId: customer.user.id,
+        restaurantId: restaurant.id,
+        riderId: rider.user.id,
+        status: ORDER_STATUS.DELIVERED,
+        offsetSec: 10,
+        key: 'secret-idem-1',
+      });
+      const o2 = insertOrder({
+        customerId: customer.user.id,
+        restaurantId: restaurant.id,
+        riderId: rider.user.id,
+        status: ORDER_STATUS.READY,
+        offsetSec: 20,
+        key: 'secret-idem-2',
+      });
+      const o3 = insertOrder({
+        customerId: customer.user.id,
+        restaurantId: otherRestId,
+        riderId: otherRider.user.id,
+        status: ORDER_STATUS.PLACED,
+        offsetSec: 30,
+        key: 'secret-idem-3',
+      });
+      const o4 = insertOrder({
+        customerId: otherCustomer.user.id,
+        restaurantId: restaurant.id,
+        riderId: null,
+        status: ORDER_STATUS.ACCEPTED,
+        offsetSec: 40,
+        key: 'secret-idem-4',
+      });
+
+      return { ...harness, otherRestaurantOwner, otherRestId, o1, o2, o3, o4 };
+    }
+
+    test('rejects unauthenticated requests with 401 UNAUTHORIZED', async () => {
+      const { app } = seedHistoryScenario();
+      const res = await request(app).get('/api/orders');
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('UNAUTHORIZED');
+    });
+
+    test('scopes CUSTOMER to only own orders newest-first and ignores spoofed query params', async () => {
+      const { app, customer, otherCustomer, restaurantOwner, o1, o2, o3 } = seedHistoryScenario();
+
+      const res = await request(app)
+        .get(
+          `/api/orders?customerId=${otherCustomer.user.id}&restaurantId=${restaurantOwner.user.id}`
+        )
+        .set('Authorization', `Bearer ${customer.token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.orders.map((o) => o.id)).toEqual([o3.id, o2.id, o1.id]);
+      expect(res.body.pagination).toEqual({ page: 1, limit: 20, total: 3, totalPages: 1 });
+
+      // Ensure no sensitive/internal fields leak.
+      for (const order of res.body.orders) {
+        expect(order.idempotencyKey).toBeUndefined();
+        expect(order.password).toBeUndefined();
+        expect(order.email).toBeUndefined();
+        expect(order.token).toBeUndefined();
+      }
+    });
+
+    test('scopes RESTAURANT to only orders for owned restaurants and returns empty if none owned', async () => {
+      const { app, restaurantOwner, otherRestaurantOwner, o1, o2, o4 } = seedHistoryScenario();
+
+      const ownerRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${restaurantOwner.token}`);
+
+      expect(ownerRes.status).toBe(200);
+      expect(ownerRes.body.orders.map((o) => o.id)).toEqual([o4.id, o2.id, o1.id]);
+      expect(ownerRes.body.pagination.total).toBe(3);
+
+      const emptyRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${otherRestaurantOwner.token}`);
+
+      expect(emptyRes.status).toBe(200);
+      expect(emptyRes.body).toEqual({
+        orders: [],
+        pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      });
+    });
+
+    test('scopes RIDER strictly to assigned orders and ignores spoofed riderId query param', async () => {
+      const { app, rider, otherRider, o1, o2 } = seedHistoryScenario();
+
+      const res = await request(app)
+        .get(`/api/orders?riderId=${otherRider.user.id}`)
+        .set('Authorization', `Bearer ${rider.token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.orders.map((o) => o.id)).toEqual([o2.id, o1.id]);
+      expect(res.body.pagination.total).toBe(2);
+    });
+
+    test('allows ADMIN to list all orders newest-first with pagination and status filtering', async () => {
+      const { app, admin, o1, o2, o3, o4 } = seedHistoryScenario();
+
+      const page1 = await request(app)
+        .get('/api/orders?page=1&limit=2')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(page1.status).toBe(200);
+      expect(page1.body.orders.map((o) => o.id)).toEqual([o4.id, o3.id]);
+      expect(page1.body.pagination).toEqual({ page: 1, limit: 2, total: 4, totalPages: 2 });
+
+      const page2 = await request(app)
+        .get('/api/orders?page=2&limit=2')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(page2.status).toBe(200);
+      expect(page2.body.orders.map((o) => o.id)).toEqual([o2.id, o1.id]);
+
+      const filtered = await request(app)
+        .get('/api/orders?status=READY')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.orders.map((o) => o.id)).toEqual([o2.id]);
+      expect(filtered.body.pagination.total).toBe(1);
+    });
+
+    test('validates pagination bounds and status enum on GET /api/orders', async () => {
+      const { app, admin } = seedHistoryScenario();
+
+      const badLimit = await request(app)
+        .get('/api/orders?limit=51')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(badLimit.status).toBe(400);
+      expect(badLimit.body.code).toBe('VALIDATION_ERROR');
+
+      const badPage = await request(app)
+        .get('/api/orders?page=0')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(badPage.status).toBe(400);
+      expect(badPage.body.code).toBe('VALIDATION_ERROR');
+
+      const badStatus = await request(app)
+        .get('/api/orders?status=INVALID_STATUS')
+        .set('Authorization', `Bearer ${admin.token}`);
+      expect(badStatus.status).toBe(400);
+      expect(badStatus.body.code).toBe('VALIDATION_ERROR');
     });
   });
 });

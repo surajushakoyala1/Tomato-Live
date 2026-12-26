@@ -18,6 +18,17 @@ export function createOrderController(service = defaultOrderService) {
     return res.status(result.statusCode).json(result.body);
   });
 
+  const listOrders = asyncHandler(async (req, res) => {
+    const result = await service.listOrders({
+      user: req.user,
+      page: req.query.page,
+      limit: req.query.limit,
+      status: req.query.status,
+    });
+
+    return res.status(200).json(result);
+  });
+
   const getOrderById = asyncHandler(async (req, res) => {
     const order = await service.getOrderById({
       orderId: req.params.id,
@@ -41,6 +52,7 @@ export function createOrderController(service = defaultOrderService) {
 
   return {
     createOrder,
+    listOrders,
     getOrderById,
     updateOrderStatus,
   };

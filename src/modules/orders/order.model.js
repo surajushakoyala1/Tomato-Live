@@ -170,6 +170,8 @@ const orderSchema = new mongoose.Schema(
 orderSchema.index({ customerId: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ riderId: 1, status: 1 });
+orderSchema.index({ riderId: 1, createdAt: -1 });
+orderSchema.index({ createdAt: -1 });
 orderSchema.index({ status: 1, paymentStatus: 1, createdAt: 1 });
 orderSchema.index({ customerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
 

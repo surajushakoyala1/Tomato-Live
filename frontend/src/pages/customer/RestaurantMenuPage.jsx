@@ -104,6 +104,7 @@ export function RestaurantMenuPage() {
 
       queryClient.setQueryData(['order', order.id], order);
       queryClient.invalidateQueries({ queryKey: ['order', order.id] });
+      queryClient.invalidateQueries({ queryKey: ['orders-history'] });
       addOrder(order.id);
       setLastResult({ order, replayed });
       setCart([]);

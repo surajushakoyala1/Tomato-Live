@@ -357,6 +357,63 @@ export function createOrderService({
     }
   }
 
+  async function listOrders({ user, page = 1, limit = 20, status } = {}) {
+    let ownershipFilter = null;
+
+    if (user.role === ROLES.ADMIN) {
+      ownershipFilter = {};
+    } else if (user.role === ROLES.CUSTOMER) {
+      ownershipFilter = { customerId: user.id };
+    } else if (user.role === ROLES.RIDER) {
+      ownershipFilter = { riderId: user.id };
+    } else if (user.role === ROLES.RESTAURANT) {
+      const ownedQuery = RestaurantModel.find({ ownerId: user.id });
+      const ownedRestaurants =
+        ownedQuery && typeof ownedQuery.select === 'function'
+          ? await ownedQuery.select('_id')
+          : await ownedQuery;
+      const ownedIds = (ownedRestaurants ?? [])
+        .map((restaurant) => restaurant?._id ?? restaurant?.id)
+        .filter(Boolean);
+
+      if (ownedIds.length === 0) {
+        return {
+          orders: [],
+          pagination: {
+            page,
+            limit,
+            total: 0,
+            totalPages: 1,
+          },
+        };
+      }
+
+      ownershipFilter = { restaurantId: { $in: ownedIds } };
+    } else {
+      throw ApiError.forbidden('You do not have permission to list orders', 'FORBIDDEN');
+    }
+
+    const filter = status ? { ...ownershipFilter, status } : ownershipFilter;
+    const skip = (page - 1) * limit;
+
+    const [docs, total] = await Promise.all([
+      OrderModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
+      OrderModel.countDocuments(filter),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    return {
+      orders: docs.map(serializeOrder),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+      },
+    };
+  }
+
   async function getOrderById({ orderId, user }) {
     const order = await OrderModel.findById(orderId);
     if (!order) {
@@ -518,6 +575,7 @@ export function createOrderService({
 
   return {
     createOrder,
+    listOrders,
     getOrderById,
     updateOrderStatus,
   };

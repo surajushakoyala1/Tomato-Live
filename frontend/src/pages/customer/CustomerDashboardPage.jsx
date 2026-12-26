@@ -1,13 +1,19 @@
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Bot, MapPin, Package, PlusCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { useSessionOrders } from '../../hooks/useSessionOrders';
+import { orderService } from '../../services/orderService';
 import { Card, CardBody } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 
 export function CustomerDashboardPage() {
   const { user } = useAuth();
-  const { orderIds } = useSessionOrders();
+  const { data: ordersSummary, isLoading: summaryLoading } = useQuery({
+    queryKey: ['orders-history', 1, 'ALL'],
+    queryFn: ({ signal }) => orderService.listOrders({ page: 1, limit: 10, signal }),
+  });
+
+  const totalOrders = ordersSummary?.pagination?.total ?? 0;
 
   return (
     <div className="space-y-6">
@@ -37,17 +43,21 @@ export function CustomerDashboardPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardBody className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Orders Loaded (Session)</p>
-              <p className="mt-2 text-2xl font-bold text-slate-900">{orderIds.length}</p>
-            </div>
-            <div className="rounded-lg bg-tomato-50 p-2.5 text-tomato-600">
-              <Package className="h-5 w-5" />
-            </div>
-          </CardBody>
-        </Card>
+        <Link to="/customer/orders" className="block">
+          <Card className="h-full transition hover:border-tomato-300">
+            <CardBody className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-slate-500">Total Orders</p>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {summaryLoading ? '—' : totalOrders}
+                </p>
+              </div>
+              <div className="rounded-lg bg-tomato-50 p-2.5 text-tomato-600">
+                <Package className="h-5 w-5" />
+              </div>
+            </CardBody>
+          </Card>
+        </Link>
 
         <Link to="/tracking" className="block">
           <Card className="h-full transition hover:border-tomato-300">

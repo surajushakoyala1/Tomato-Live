@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Activity, Check, Info, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -8,6 +8,7 @@ import { riderService } from '../../services/riderService';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
+import { normalizeOrdersPage } from '../../utils/orderHistory';
 import {
   classifyOffersViewState,
   getOfferActionErrorMessage,
@@ -23,7 +24,7 @@ import { RiderLocationPanel } from './RiderLocationPanel';
 export function RiderDashboardPage({ section = 'all' }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { orderIds, addOrder } = useSessionOrders();
+  const { addOrder } = useSessionOrders();
   const [lookingUp, setLookingUp] = useState(false);
 
   const {
@@ -46,6 +47,7 @@ export function RiderDashboardPage({ section = 'all' }) {
       toast.success(`Offer accepted! Assigned to order ${shortId(res.order_id)}`);
       addOrder(res.order_id);
       queryClient.invalidateQueries({ queryKey: ['rider-offers', user.id] });
+      queryClient.invalidateQueries({ queryKey: ['rider-assigned-orders', user.id] });
       queryClient.invalidateQueries({ queryKey: ['order', res.order_id] });
     },
     onError: (err) => {
@@ -67,18 +69,18 @@ export function RiderDashboardPage({ section = 'all' }) {
     },
   });
 
-  const orderQueries = useQueries({
-    queries: orderIds.map((id) => ({
-      queryKey: ['order', id],
-      queryFn: ({ signal }) => orderService.getOrderById(id, { signal }),
-      retry: 1,
-    })),
+  const assignedOrdersQuery = useQuery({
+    queryKey: ['rider-assigned-orders', user?.id],
+    queryFn: ({ signal }) => orderService.listOrders({ page: 1, limit: 20, signal }),
+    enabled: Boolean(user?.id) && section === 'all',
+    refetchInterval: 10_000,
   });
 
   const statusMutation = useMutation({
     mutationFn: ({ orderId, status }) => orderService.updateOrderStatus(orderId, { status }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['order', updated.id], updated);
+      queryClient.invalidateQueries({ queryKey: ['rider-assigned-orders', user?.id] });
       toast.success(`Order ${shortId(updated.id)} marked ${updated.status}`);
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -88,7 +90,9 @@ export function RiderDashboardPage({ section = 'all' }) {
     setLookingUp(true);
     try {
       const order = await orderService.getOrderById(id);
+      queryClient.setQueryData(['order', order.id], order);
       addOrder(order.id);
+      queryClient.invalidateQueries({ queryKey: ['rider-assigned-orders', user?.id] });
       toast.success(`Loaded assigned order ${shortId(order.id)}`);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -103,9 +107,10 @@ export function RiderDashboardPage({ section = 'all' }) {
     data: offersData,
   });
   const offers = offersView.offers;
-  const assignedOrders = orderQueries
-    .map((q) => q.data)
-    .filter((o) => o && String(o.riderId) === String(user?.id));
+  const { orders: assignedOrders } = normalizeOrdersPage(assignedOrdersQuery.data, {
+    fallbackPage: 1,
+    fallbackLimit: 20,
+  });
 
   return (
     <div className="space-y-6">
@@ -242,12 +247,46 @@ export function RiderDashboardPage({ section = 'all' }) {
           />
 
           <Card>
-            <CardHeader title={`Assigned Deliveries (${assignedOrders.length})`} />
+            <CardHeader
+              title={`Assigned Deliveries (${assignedOrders.length})`}
+              subtitle="Loaded live from GET /api/orders."
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => assignedOrdersQuery.refetch()}
+                  loading={assignedOrdersQuery.isFetching}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                </Button>
+              }
+            />
             <CardBody>
-              {assignedOrders.length === 0 ? (
+              {assignedOrdersQuery.isLoading ? (
+                <p className="text-sm text-slate-500">Loading assigned deliveries…</p>
+              ) : assignedOrdersQuery.isError ? (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800"
+                >
+                  <p className="font-semibold">
+                    {getErrorMessage(
+                      assignedOrdersQuery.error,
+                      'Failed to load assigned deliveries'
+                    )}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => assignedOrdersQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : assignedOrders.length === 0 ? (
                 <EmptyState
                   icon={Activity}
-                  title="No assigned deliveries loaded"
+                  title="No assigned deliveries"
                   description="Accepted offers appear here immediately with Picked Up / Delivered actions."
                 />
               ) : (

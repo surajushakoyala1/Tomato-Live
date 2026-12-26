@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORDER_STATUS } from './order.constants.js';
+import { ORDER_STATUS, ORDER_STATUS_VALUES } from './order.constants.js';
 
 const objectIdRegex = /^[a-fA-F0-9]{24}$/;
 
@@ -46,6 +46,23 @@ export const createOrderSchema = z.object({
     .min(1, 'Order must contain at least one item')
     .max(50, 'Order must not contain more than 50 line items'),
   deliveryLocation: deliveryLocationSchema,
+});
+
+export const listOrdersQuerySchema = z.object({
+  page: z.coerce.number().int('page must be an integer').min(1, 'page must be >= 1').default(1),
+  limit: z.coerce
+    .number()
+    .int('limit must be an integer')
+    .min(1, 'limit must be between 1 and 50')
+    .max(50, 'limit must be between 1 and 50')
+    .default(20),
+  status: z
+    .enum(ORDER_STATUS_VALUES, {
+      errorMap: () => ({
+        message: `status must be one of: ${ORDER_STATUS_VALUES.join(', ')}`,
+      }),
+    })
+    .optional(),
 });
 
 const TRANSITION_TARGET_STATUSES = [

@@ -1,61 +1,59 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueries } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MapPin, Package } from 'lucide-react';
+import { MapPin, Package, RefreshCw } from 'lucide-react';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
+import { normalizeOrdersPage } from '../../utils/orderHistory';
 import { formatCurrency, formatDateTime, getErrorMessage, shortId } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Button } from '../../components/common/Button';
-import { BackendGapNotice } from '../../components/common/BackendGapNotice';
 import { EmptyState } from '../../components/common/EmptyState';
+import { SkeletonCard } from '../../components/common/Skeleton';
 import { OrderLookupCard } from '../../components/orders/OrderLookupCard';
 
 const PAGE_SIZE = 10;
 
 export function AdminOrdersPage() {
-  const { orderIds, addOrder } = useSessionOrders();
+  const queryClient = useQueryClient();
+  const { addOrder } = useSessionOrders();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [lookingUp, setLookingUp] = useState(false);
 
-  const queries = useQueries({
-    queries: orderIds.map((id) => ({
-      queryKey: ['order', id],
-      queryFn: ({ signal }) => orderService.getOrderById(id, { signal }),
-      retry: 1,
-    })),
+  const ordersQuery = useQuery({
+    queryKey: ['orders-history', page, statusFilter],
+    queryFn: ({ signal }) =>
+      orderService.listOrders({ page, limit: PAGE_SIZE, status: statusFilter, signal }),
+    placeholderData: (prev) => prev,
   });
 
-  const orders = queries.map((q) => q.data).filter(Boolean);
+  const { orders, pagination } = normalizeOrdersPage(ordersQuery.data, {
+    fallbackPage: page,
+    fallbackLimit: PAGE_SIZE,
+  });
 
   const filtered = useMemo(() => {
-    return orders.filter((order) => {
-      if (statusFilter !== 'ALL' && order.status !== statusFilter) return false;
-      if (search.trim()) {
-        const needle = search.trim().toLowerCase();
-        return (
-          order.id.toLowerCase().includes(needle) ||
-          (order.restaurantId || '').toLowerCase().includes(needle) ||
-          (order.riderId || '').toLowerCase().includes(needle)
-        );
-      }
-      return true;
-    });
-  }, [orders, statusFilter, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    if (!search.trim()) return orders;
+    const needle = search.trim().toLowerCase();
+    return orders.filter(
+      (order) =>
+        order.id.toLowerCase().includes(needle) ||
+        (order.restaurantId || '').toLowerCase().includes(needle) ||
+        (order.riderId || '').toLowerCase().includes(needle) ||
+        (order.customerId || '').toLowerCase().includes(needle)
+    );
+  }, [orders, search]);
 
   const handleLookup = async (id) => {
     setLookingUp(true);
     try {
       const order = await orderService.getOrderById(id);
+      queryClient.setQueryData(['order', order.id], order);
       addOrder(order.id);
       toast.success(`Loaded order ${shortId(order.id)}`);
     } catch (error) {
@@ -67,42 +65,49 @@ export function AdminOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Order Management</h1>
-        <p className="text-sm text-slate-500">Filter, inspect, and manage loaded orders.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Order Management</h1>
+          <p className="text-sm text-slate-500">
+            All platform orders loaded live from{' '}
+            <code className="font-mono text-xs">GET /api/orders</code> (newest first).
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => ordersQuery.refetch()}
+          loading={ordersQuery.isFetching}
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </Button>
       </div>
-
-      <BackendGapNotice
-        title="Full database order listing endpoint unavailable"
-        endpoint="GET /api/orders"
-        description="Use Order Lookup below to inspect any real MongoDB Order ID via GET /api/orders/:id."
-      />
 
       <OrderLookupCard onLookup={handleLookup} loading={lookingUp} />
 
       <Card>
         <CardHeader
-          title={`Orders (${filtered.length})`}
+          title={`Orders (${pagination.total})`}
+          subtitle={search.trim() ? `Showing ${filtered.length} matching ID on current page.` : undefined}
           action={
             <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Filter by ID…"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
-                />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
-                >
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter current page by ID…"
+                aria-label="Filter orders on current page by ID"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+              />
+              <select
+                value={statusFilter}
+                aria-label="Filter orders by status"
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-tomato-500 focus:outline-none"
+              >
                 <option value="ALL">All Statuses</option>
                 {Object.values(ORDER_STATUS).map((s) => (
                   <option key={s} value={s}>
@@ -114,11 +119,32 @@ export function AdminOrdersPage() {
           }
         />
         <CardBody>
-          {filtered.length === 0 ? (
+          {ordersQuery.isLoading ? (
+            <div className="space-y-3">
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+          ) : ordersQuery.isError ? (
+            <div
+              role="alert"
+              className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-6 text-center"
+            >
+              <p className="text-sm font-medium text-rose-700">
+                {getErrorMessage(ordersQuery.error, 'Failed to load orders')}
+              </p>
+              <Button variant="secondary" size="sm" onClick={() => ordersQuery.refetch()}>
+                Retry
+              </Button>
+            </div>
+          ) : filtered.length === 0 ? (
             <EmptyState
               icon={Package}
               title="No matching orders"
-              description="Look up an Order ID above or adjust your active filters."
+              description={
+                statusFilter === 'ALL' && !search.trim()
+                  ? 'No orders exist yet.'
+                  : 'Adjust your active status or ID filter to see matching orders.'
+              }
             />
           ) : (
             <div className="overflow-x-auto">
@@ -130,12 +156,12 @@ export function AdminOrdersPage() {
                     <th className="px-4 py-3">Payment</th>
                     <th className="px-4 py-3">Rider</th>
                     <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3">Updated</th>
+                    <th className="px-4 py-3">Placed</th>
                     <th className="px-4 py-3 text-right">Track</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {paginated.map((order) => (
+                  {filtered.map((order) => (
                     <tr key={order.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <Link
@@ -158,7 +184,7 @@ export function AdminOrdersPage() {
                         {formatCurrency(order.total)}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-500">
-                        {formatDateTime(order.updatedAt)}
+                        {formatDateTime(order.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Link to={`/tracking/${order.id}`}>
@@ -171,16 +197,17 @@ export function AdminOrdersPage() {
                   ))}
                 </tbody>
               </table>
-              {totalPages > 1 ? (
+              {pagination.totalPages > 1 ? (
                 <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-600">
                   <span>
-                    Page {currentPage} of {totalPages} ({filtered.length} total)
+                    Page <strong>{pagination.page}</strong> of{' '}
+                    <strong>{pagination.totalPages}</strong> ({pagination.total} total)
                   </span>
                   <div className="flex gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={currentPage <= 1}
+                      disabled={pagination.page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                     >
                       Previous
@@ -188,8 +215,8 @@ export function AdminOrdersPage() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={currentPage >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={pagination.page >= pagination.totalPages}
+                      onClick={() => setPage((p) => p + 1)}
                     >
                       Next
                     </Button>
