@@ -1,0 +1,53 @@
+{
+  "name": "tomato-live",
+  "version": "0.1.0",
+  "description": "Tomato Live - Real-Time Food Order Dispatch and Rider Tracking System",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "worker:presence": "node src/workers/riderPresence.worker.js",
+    "worker:dispatch": "node src/workers/dispatch.worker.js",
+    "worker:expiry": "node src/workers/offerExpiry.worker.js",
+    "test": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "test:watch": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify:connections": "node scripts/verify-connections.js",
+    "simulate": "node scripts/simulate-delivery.js",
+    "simulate:stress": "node scripts/simulate-delivery.js --riders=100 --orders=300 --workers=4 --reject-rate=0.1 --expiry-rate=0.05"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "bcrypt": "^6.0.0",
+    "bullmq": "^6.9.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.9.5",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "cross-env": "^7.0.3",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.14.0",
+    "jest": "^29.7.0",
+    "pino-pretty": "^13.0.0",
+    "prettier": "^3.4.2",
+    "supertest": "^7.0.0"
+  }
+}

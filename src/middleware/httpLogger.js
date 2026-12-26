@@ -1,0 +1,19 @@
+import pinoHttp from 'pino-http';
+import { logger } from '../config/logger.js';
+
+export const httpLogger = pinoHttp({
+  logger,
+  genReqId: (req) => req.id,
+  customLogLevel: (_req, res, err) => {
+    if (err || res.statusCode >= 500) {
+      return 'error';
+    }
+    if (res.statusCode >= 400) {
+      return 'warn';
+    }
+    return 'info';
+  },
+  customSuccessMessage: (req, res) => `${req.method} ${req.originalUrl} ${res.statusCode}`,
+  customErrorMessage: (req, res, err) =>
+    `${req.method} ${req.originalUrl} ${res.statusCode} - ${err.message}`,
+});

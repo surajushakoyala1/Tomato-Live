@@ -1,0 +1,77 @@
+services:
+  - type: web
+    name: tomato-live-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    dockerCommand: node src/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ENABLE_EVAL_ENDPOINT
+        value: 'false'
+
+  - type: worker
+    name: tomato-live-worker-dispatch
+    runtime: docker
+    plan: starter
+    dockerCommand: node src/workers/dispatch.worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+
+  - type: worker
+    name: tomato-live-worker-expiry
+    runtime: docker
+    plan: starter
+    dockerCommand: node src/workers/offerExpiry.worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+
+  - type: worker
+    name: tomato-live-worker-presence
+    runtime: docker
+    plan: starter
+    dockerCommand: node src/workers/riderPresence.worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
