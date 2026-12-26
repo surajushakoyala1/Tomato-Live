@@ -17,17 +17,17 @@ Tomato Live is structured as a **modular monolith** with **separately executable
 
 ```mermaid
 flowchart LR
-  Customer["Customer Client"] -->|POST /api/orders| API["Express API Server"]
-  Customer -->|GET /api/orders/:id/track (SSE)| API
-  Customer -->|POST /api/support/ask| API
-  Gateway["Payment Gateway"] -->|POST /api/payments/webhook| API
-  Restaurant["Restaurant Client"] -->|POST /api/orders/:id/status| API
-  Rider["Rider App"] -->|POST /api/riders/:id/location| API
-  Rider -->|GET/POST /api/riders/:id/offers| API
+  Customer["Customer Client"] -->|"POST /api/orders"| API["Express API Server"]
+  Customer -->|"GET /api/orders/:id/track (SSE)"| API
+  Customer -->|"POST /api/support/ask"| API
+  Gateway["Payment Gateway"] -->|"POST /api/payments/webhook"| API
+  Restaurant["Restaurant Client"] -->|"POST /api/orders/:id/status"| API
+  Rider["Rider App"] -->|"POST /api/riders/:id/location"| API
+  Rider -->|"GET/POST /api/riders/:id/offers"| API
 
-  API -->|ACID Transactions| Mongo[("MongoDB Atlas")]
-  API -->|GEOADD / PubSub Publish| Redis[("Redis")]
-  API -->|Enqueue READY job| Queue["BullMQ Queues"]
+  API -->|"ACID Transactions"| Mongo[("MongoDB Atlas")]
+  API -->|"GEOADD / PubSub Publish"| Redis[("Redis")]
+  API -->|"Enqueue READY job"| Queue["BullMQ Queues"]
 
   Queue --> DispatchW["Dispatch Worker"]
   Queue --> ExpiryW["Offer Expiry Worker"]
@@ -36,9 +36,9 @@ flowchart LR
   ExpiryW --> Mongo
   ExpiryW --> Queue
 
-  PresenceW["Rider Presence Worker"] -->|Atomic Lua Sweep| Redis
-  Redis -->|PSUBSCRIBE tracking:order:*| API
-  API -->|Grounded Tool Calls| Gemini["Gemini API"]
+  PresenceW["Rider Presence Worker"] -->|"Atomic Lua Sweep"| Redis
+  Redis -->|"PSUBSCRIBE tracking:order:*"| API
+  API -->|"Grounded Tool Calls"| Gemini["Gemini API"]
 ```
 
 ## Key Architectural Decisions

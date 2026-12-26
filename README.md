@@ -50,17 +50,17 @@ Tomato Live addresses each failure mode with explicit engineering invariants ver
 
 ```mermaid
 flowchart LR
-  Customer["Customer"] -->|POST /api/orders| API["Express API Server"]
-  Customer -->|GET /api/orders/:id/track (SSE)| API
-  Customer -->|POST /api/support/ask| API
-  Gateway["Payment Gateway"] -->|POST /api/payments/webhook| API
-  Restaurant["Restaurant"] -->|POST /api/orders/:id/status| API
-  Rider["Rider"] -->|POST /api/riders/:id/location| API
-  Rider -->|GET/POST /api/riders/:id/offers| API
+  Customer["Customer"] -->|"POST /api/orders"| API["Express API Server"]
+  Customer -->|"GET /api/orders/:id/track (SSE)"| API
+  Customer -->|"POST /api/support/ask"| API
+  Gateway["Payment Gateway"] -->|"POST /api/payments/webhook"| API
+  Restaurant["Restaurant"] -->|"POST /api/orders/:id/status"| API
+  Rider["Rider"] -->|"POST /api/riders/:id/location"| API
+  Rider -->|"GET/POST /api/riders/:id/offers"| API
 
-  API -->|Transactions & Indexes| Mongo[("MongoDB Atlas")]
-  API -->|GEOADD / Pub-Sub| Redis[("Redis")]
-  API -->|Enqueue READY job| BullMQ["BullMQ Queues"]
+  API -->|"Transactions & Indexes"| Mongo[("MongoDB Atlas")]
+  API -->|"GEOADD / Pub-Sub"| Redis[("Redis")]
+  API -->|"Enqueue READY job"| BullMQ["BullMQ Queues"]
 
   BullMQ --> DispatchW["dispatch.worker.js"]
   BullMQ --> ExpiryW["offerExpiry.worker.js"]
@@ -69,9 +69,9 @@ flowchart LR
   ExpiryW --> Mongo
   ExpiryW --> BullMQ
 
-  PresenceW["riderPresence.worker.js"] -->|Atomic Lua Sweep| Redis
-  Redis -->|PSUBSCRIBE tracking:order:*| API
-  API -->|Tool Calling| Gemini["Gemini API"]
+  PresenceW["riderPresence.worker.js"] -->|"Atomic Lua Sweep"| Redis
+  Redis -->|"PSUBSCRIBE tracking:order:*"| API
+  API -->|"Tool Calling"| Gemini["Gemini API"]
 ```
 
 For full architectural details, see [docs/architecture.md](docs/architecture.md).
