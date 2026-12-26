@@ -7,7 +7,10 @@ import {
   RELEASE_LOCK_LUA,
   createDispatchService,
 } from '../src/modules/dispatch/dispatch.service.js';
-import { createRiderLocationService } from '../src/modules/riders/riderLocation.service.js';
+import {
+  UPDATE_LOCATION_IF_NEWER_LUA,
+  createRiderLocationService,
+} from '../src/modules/riders/riderLocation.service.js';
 
 function parseArgs(argv) {
   const opts = {
@@ -129,12 +132,38 @@ function createInMemoryRedis() {
     async expire() {
       return 1;
     },
+    async get(key) {
+      return strings.get(key) ?? null;
+    },
     async set(key, value, mode1, _ttl, mode2) {
       if (mode1 === 'PX' && mode2 === 'NX' && strings.has(key)) return null;
       strings.set(key, value);
       return 'OK';
     },
     async eval(script, _numKeys, ...args) {
+      if (script === UPDATE_LOCATION_IF_NEWER_LUA) {
+        const [
+          locationsKey,
+          lastSeenKey,
+          statusKey,
+          metaKey,
+          lngStr,
+          latStr,
+          nowStr,
+          riderId,
+          onlineStatus,
+          metaJson,
+        ] = args;
+        const currentLastSeen = sortedSets.get(lastSeenKey)?.get(riderId);
+        if (currentLastSeen !== undefined && Number(currentLastSeen) > Number(nowStr)) {
+          return 0;
+        }
+        ensure(geoSets, locationsKey).set(riderId, [lngStr, latStr]);
+        ensure(sortedSets, lastSeenKey).set(riderId, Number(nowStr));
+        ensure(hashes, statusKey).set(riderId, onlineStatus);
+        strings.set(metaKey, metaJson);
+        return 1;
+      }
       if (script === RELEASE_LOCK_LUA) {
         const [lockKey, token] = args;
         if (strings.get(lockKey) === token) {
@@ -157,6 +186,7 @@ function createInMemoryRedis() {
         hget: (...a) => (ops.push(() => client.hget(...a)), pipe),
         hmget: (...a) => (ops.push(() => client.hmget(...a)), pipe),
         hgetall: (...a) => (ops.push(() => client.hgetall(...a)), pipe),
+        get: (...a) => (ops.push(() => client.get(...a)), pipe),
         del: (...a) => (ops.push(() => client.del(...a)), pipe),
         expire: (...a) => (ops.push(() => client.expire(...a)), pipe),
         async exec() {

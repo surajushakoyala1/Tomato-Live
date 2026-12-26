@@ -5,19 +5,49 @@ import { logger } from '../config/logger.js';
 import { connectMongo, disconnectMongo } from '../config/db.js';
 import { connectRedis, createBullMQConnection, disconnectRedis } from '../config/redis.js';
 import { closeDispatchQueues } from '../queues/dispatch.queue.js';
-import { DISPATCH_QUEUE_NAME } from '../modules/dispatch/dispatch.constants.js';
+import {
+  DISPATCH_QUEUE_NAME,
+  READY_DISPATCH_RECOVERY_INTERVAL_MS,
+} from '../modules/dispatch/dispatch.constants.js';
 import { dispatchService as defaultDispatchService } from '../modules/dispatch/dispatch.service.js';
 
 export async function startDispatchWorker({
   redisUrl,
   concurrency = 5,
+  readyRecoveryIntervalMs = READY_DISPATCH_RECOVERY_INTERVAL_MS,
+  runInitialRecoverySweep = true,
   dispatchService = defaultDispatchService,
   createConnection = createBullMQConnection,
   WorkerClass = Worker,
 } = {}) {
   const workerConnection = createConnection(redisUrl);
   let worker = null;
+  let recoveryInterval = null;
+  let isRecoveryRunning = false;
   let stopped = false;
+
+  async function runReadyRecoverySweep() {
+    if (isRecoveryRunning || stopped) {
+      return null;
+    }
+    if (typeof dispatchService.sweepUnassignedReadyOrders !== 'function') {
+      return null;
+    }
+
+    isRecoveryRunning = true;
+    try {
+      const result = await dispatchService.sweepUnassignedReadyOrders();
+      if (result && !result.skipped && result.recoveredCount > 0) {
+        logger.info(result, 'Recovered unassigned READY orders for dispatch');
+      }
+      return result;
+    } catch (err) {
+      logger.error({ err }, 'READY order dispatch recovery sweep failed');
+      return null;
+    } finally {
+      isRecoveryRunning = false;
+    }
+  }
 
   try {
     worker = new WorkerClass(
@@ -52,8 +82,26 @@ export async function startDispatchWorker({
       logger.error({ err }, 'Dispatch worker error');
     });
 
-    logger.info({ queue: DISPATCH_QUEUE_NAME, concurrency }, 'Dispatch worker started');
+    if (runInitialRecoverySweep) {
+      await runReadyRecoverySweep();
+    }
+
+    recoveryInterval = setInterval(() => {
+      runReadyRecoverySweep();
+    }, readyRecoveryIntervalMs);
+    if (typeof recoveryInterval.unref === 'function') {
+      recoveryInterval.unref();
+    }
+
+    logger.info(
+      { queue: DISPATCH_QUEUE_NAME, concurrency, readyRecoveryIntervalMs },
+      'Dispatch worker started'
+    );
   } catch (err) {
+    if (recoveryInterval) {
+      clearInterval(recoveryInterval);
+      recoveryInterval = null;
+    }
     if (worker) {
       await worker.close().catch(() => {});
     }
@@ -70,6 +118,10 @@ export async function startDispatchWorker({
     stopped = true;
     logger.info({ queue: DISPATCH_QUEUE_NAME }, 'Dispatch worker stopping');
 
+    if (recoveryInterval) {
+      clearInterval(recoveryInterval);
+      recoveryInterval = null;
+    }
     if (worker) {
       await worker.close().catch(() => {});
       worker = null;
@@ -82,6 +134,7 @@ export async function startDispatchWorker({
   return {
     name: 'dispatch',
     worker,
+    runReadyRecoverySweep,
     stop,
   };
 }

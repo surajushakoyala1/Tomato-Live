@@ -203,13 +203,25 @@ describe('Combined startup, worker initialization, and production CORS', () => {
   test('worker starter functions initialize and stop cleanly & idempotently', async () => {
     const fakeConnA = createFakeRedisConnection();
     const fakeWorkerA = createFakeBullWorker();
+    const sweepUnassignedReadyOrders = jest.fn(async () => ({
+      skipped: false,
+      checkedCount: 0,
+      recoveredCount: 0,
+      recoveredOrderIds: [],
+    }));
     const dispatch = await startDispatchWorker({
       redisUrl: 'redis://localhost:6379',
+      readyRecoveryIntervalMs: 60_000,
+      runInitialRecoverySweep: true,
       createConnection: () => fakeConnA,
       WorkerClass: jest.fn(() => fakeWorkerA),
-      dispatchService: { dispatchOrder: jest.fn(async () => ({ ok: true })) },
+      dispatchService: {
+        dispatchOrder: jest.fn(async () => ({ ok: true })),
+        sweepUnassignedReadyOrders,
+      },
     });
     expect(dispatch.name).toBe('dispatch');
+    expect(sweepUnassignedReadyOrders).toHaveBeenCalledTimes(1);
     await dispatch.stop();
     await dispatch.stop(); // idempotent
     expect(fakeWorkerA.close).toHaveBeenCalledTimes(1);

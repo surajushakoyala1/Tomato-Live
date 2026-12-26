@@ -8,16 +8,22 @@ import { signAccessToken } from '../src/modules/auth/auth.service.js';
 import { ORDER_STATUS, PAYMENT_STATUS } from '../src/modules/orders/order.constants.js';
 import { createOrderService } from '../src/modules/orders/order.service.js';
 import {
+  DISPATCH_MAX_ATTEMPTS,
   DISPATCH_RADIUS_STEPS_KM,
   OFFER_STATUS,
   OFFER_TTL_MS,
+  READY_DISPATCH_RECOVERY_GRACE_MS,
+  READY_DISPATCH_RECOVERY_LOCK_KEY,
 } from '../src/modules/dispatch/dispatch.constants.js';
 import { dispatchOfferSchema } from '../src/modules/dispatch/dispatchOffer.model.js';
 import {
   RELEASE_LOCK_LUA,
   createDispatchService,
 } from '../src/modules/dispatch/dispatch.service.js';
-import { createRiderLocationService } from '../src/modules/riders/riderLocation.service.js';
+import {
+  UPDATE_LOCATION_IF_NEWER_LUA,
+  createRiderLocationService,
+} from '../src/modules/riders/riderLocation.service.js';
 
 const TEST_JWT_SECRET = 'test-jwt-secret-key-at-least-32-characters-long';
 
@@ -126,6 +132,9 @@ function createFakeRedis() {
     async expire() {
       return 1;
     },
+    async get(key) {
+      return strings.get(key) ?? null;
+    },
     async set(key, value, mode1, _ttl, mode2) {
       if (mode1 === 'PX' && mode2 === 'NX') {
         if (strings.has(key)) {
@@ -136,6 +145,31 @@ function createFakeRedis() {
       return 'OK';
     },
     async eval(script, _numKeys, ...args) {
+      if (script === UPDATE_LOCATION_IF_NEWER_LUA) {
+        const [
+          locationsKey,
+          lastSeenKey,
+          statusKey,
+          metaKey,
+          lngStr,
+          latStr,
+          nowStr,
+          riderId,
+          onlineStatus,
+          metaJson,
+        ] = args;
+        const currentLastSeen = sortedSets.get(lastSeenKey)?.get(riderId);
+        if (currentLastSeen !== undefined && Number(currentLastSeen) > Number(nowStr)) {
+          return 0;
+        }
+        if (!geoSets.has(locationsKey)) geoSets.set(locationsKey, new Map());
+        geoSets.get(locationsKey).set(riderId, [lngStr, latStr]);
+        if (!sortedSets.has(lastSeenKey)) sortedSets.set(lastSeenKey, new Map());
+        sortedSets.get(lastSeenKey).set(riderId, Number(nowStr));
+        ensureMap(hashes, statusKey).set(riderId, onlineStatus);
+        strings.set(metaKey, metaJson);
+        return 1;
+      }
       if (script === RELEASE_LOCK_LUA) {
         const [lockKey, token] = args;
         if (strings.get(lockKey) === token) {
@@ -158,6 +192,7 @@ function createFakeRedis() {
         hget: (...args) => (ops.push(() => client.hget(...args)), pipe),
         hmget: (...args) => (ops.push(() => client.hmget(...args)), pipe),
         hgetall: (...args) => (ops.push(() => client.hgetall(...args)), pipe),
+        get: (...args) => (ops.push(() => client.get(...args)), pipe),
         del: (...args) => (ops.push(() => client.del(...args)), pipe),
         expire: (...args) => (ops.push(() => client.expire(...args)), pipe),
         async exec() {
@@ -184,6 +219,9 @@ function makeQuery(resultFn) {
     if (Array.isArray(data)) {
       if (sortSpec?.expiresAt === 1) {
         data = [...data].sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
+      }
+      if (sortSpec?.updatedAt === 1) {
+        data = [...data].sort((a, b) => new Date(a.updatedAt) - new Date(b.updatedAt));
       }
       if (limitVal !== null) {
         data = data.slice(0, limitVal);
@@ -356,6 +394,11 @@ function createDispatchTestHarness() {
     async findById(id) {
       const doc = orders.get(String(id));
       return doc ? structuredClone(doc) : null;
+    },
+    find(filter) {
+      return makeQuery(() =>
+        [...orders.values()].filter((o) => matchesFilter(o, filter)).map((o) => structuredClone(o))
+      );
     },
     async findOneAndUpdate(filter, update) {
       const doc = orders.get(String(filter._id));
@@ -958,6 +1001,174 @@ describe('Phase 6 – Asynchronous Dispatch Engine', () => {
     expect(res.status).toBe('exhausted');
     expect(offers.size).toBe(0);
     expect(enqueuedDispatchJobs).toHaveLength(0);
+  });
+
+  test('recovers unassigned READY order after transient queue enqueue failure and skips ineligible orders', async () => {
+    const {
+      redis,
+      dispatchService,
+      addRestaurant,
+      addReadyOrder,
+      addRider,
+      orders,
+      offers,
+      enqueuedDispatchJobs,
+      advanceMs,
+      getNow,
+    } = createDispatchTestHarness();
+    const { rest, owner } = addRestaurant();
+    const rider = addRider({ lat: 17.4931, lng: 78.3991 });
+
+    // 1. Order transitions to READY while enqueue transiently throws -> remains READY, riderId null.
+    const missedOrder = addReadyOrder({ restaurantId: rest.id });
+    missedOrder.status = ORDER_STATUS.ACCEPTED;
+    missedOrder.updatedAt = new Date(getNow());
+    orders.set(missedOrder.id, missedOrder);
+
+    const failingOrderService = createOrderService({
+      OrderModel: {
+        async findById(id) {
+          const doc = orders.get(String(id));
+          return doc ? structuredClone(doc) : null;
+        },
+        async findOneAndUpdate(filter, update) {
+          const doc = orders.get(String(filter._id));
+          if (!doc || (filter.status && doc.status !== filter.status)) return null;
+          const updated = { ...doc, ...(update.$set ?? {}), updatedAt: new Date(getNow()) };
+          orders.set(doc.id, updated);
+          return structuredClone(updated);
+        },
+      },
+      OrderEventModel: { async create() {} },
+      RestaurantModel: {
+        async findById() {
+          return rest;
+        },
+      },
+      DispatchOfferModel: { async updateMany() {} },
+      RiderProfileModel: { async findOneAndUpdate() {} },
+      dispatchPublisher: async () => {
+        throw new Error('Redis temporarily unavailable');
+      },
+      statusPublisher: null,
+      runInTransaction: async (fn) => fn(null),
+    });
+
+    const readyRes = await failingOrderService.updateOrderStatus({
+      orderId: missedOrder.id,
+      nextStatus: ORDER_STATUS.READY,
+      user: owner,
+    });
+    expect(readyRes.status).toBe(ORDER_STATUS.READY);
+    expect(enqueuedDispatchJobs).toHaveLength(0);
+
+    // 2. Fresh order within grace period is NOT recovered prematurely.
+    const tooRecent = await dispatchService.sweepUnassignedReadyOrders();
+    expect(tooRecent.recoveredCount).toBe(0);
+
+    // 3. Create ineligible orders past grace period: pending offer, accepted offer, assigned, exhausted.
+    const pendingOrder = addReadyOrder({ restaurantId: rest.id });
+    pendingOrder.updatedAt = new Date(getNow());
+    orders.set(pendingOrder.id, pendingOrder);
+    const assignedOrder = addReadyOrder({ restaurantId: rest.id });
+    assignedOrder.riderId = rider.user.id;
+    assignedOrder.updatedAt = new Date(getNow());
+    orders.set(assignedOrder.id, assignedOrder);
+
+    const exhaustedOrder = addReadyOrder({ restaurantId: rest.id });
+    exhaustedOrder.updatedAt = new Date(getNow());
+    orders.set(exhaustedOrder.id, exhaustedOrder);
+    for (let i = 0; i < DISPATCH_MAX_ATTEMPTS; i += 1) {
+      const id = new mongoose.Types.ObjectId().toString();
+      offers.set(id, {
+        _id: id,
+        id,
+        orderId: exhaustedOrder.id,
+        riderId: new mongoose.Types.ObjectId().toString(),
+        status: OFFER_STATUS.REJECTED,
+        offeredAt: new Date(getNow()),
+        expiresAt: new Date(getNow()),
+      });
+    }
+
+    const pendingOfferId = new mongoose.Types.ObjectId().toString();
+    offers.set(pendingOfferId, {
+      _id: pendingOfferId,
+      id: pendingOfferId,
+      orderId: pendingOrder.id,
+      riderId: rider.user.id,
+      status: OFFER_STATUS.PENDING,
+      offeredAt: new Date(getNow()),
+      expiresAt: new Date(getNow() + OFFER_TTL_MS),
+    });
+
+    // Advance past grace period and run recovery sweep.
+    advanceMs(READY_DISPATCH_RECOVERY_GRACE_MS + 1000);
+    const recovery = await dispatchService.sweepUnassignedReadyOrders();
+    expect(recovery.skipped).toBe(false);
+    expect(recovery.recoveredOrderIds).toEqual([missedOrder.id]);
+    expect(enqueuedDispatchJobs).toHaveLength(1);
+    expect(enqueuedDispatchJobs[0]).toMatchObject({
+      orderId: missedOrder.id,
+      reason: 'ready_recovery',
+      radiusStep: 0,
+      retryAttempt: 0,
+    });
+    expect(enqueuedDispatchJobs[0].jobIdSuffix).toMatch(/^rec-\d+$/);
+
+    // 4. Verify deterministic jobIdSuffix matches across concurrent recovery checks (deduped by BullMQ).
+    const recovery2 = await dispatchService.sweepUnassignedReadyOrders();
+    expect(recovery2.recoveredOrderIds).toEqual([missedOrder.id]);
+    expect(enqueuedDispatchJobs[1].jobIdSuffix).toBe(enqueuedDispatchJobs[0].jobIdSuffix);
+
+    // 5. Concurrent worker lock prevents overlapping recovery sweeps.
+    await redis.set(READY_DISPATCH_RECOVERY_LOCK_KEY, 'other-worker', 'PX', 5000, 'NX');
+    const skipped = await dispatchService.sweepUnassignedReadyOrders();
+    expect(skipped).toEqual({
+      skipped: true,
+      reason: 'lock_held',
+      checkedCount: 0,
+      recoveredCount: 0,
+      recoveredOrderIds: [],
+    });
+  });
+
+  test('recovers READY order whose prior offer expired/rejected if follow-up enqueue was missed', async () => {
+    const {
+      dispatchService,
+      addRestaurant,
+      addReadyOrder,
+      orders,
+      offers,
+      enqueuedDispatchJobs,
+      advanceMs,
+      getNow,
+    } = createDispatchTestHarness();
+    const { rest } = addRestaurant();
+    const order = addReadyOrder({ restaurantId: rest.id });
+    order.updatedAt = new Date(getNow());
+    orders.set(order.id, order);
+
+    const expiredOfferId = new mongoose.Types.ObjectId().toString();
+    offers.set(expiredOfferId, {
+      _id: expiredOfferId,
+      id: expiredOfferId,
+      orderId: order.id,
+      riderId: new mongoose.Types.ObjectId().toString(),
+      status: OFFER_STATUS.EXPIRED,
+      offeredAt: new Date(getNow()),
+      expiresAt: new Date(getNow()),
+    });
+
+    advanceMs(READY_DISPATCH_RECOVERY_GRACE_MS + 1000);
+    const recovery = await dispatchService.sweepUnassignedReadyOrders();
+    expect(recovery.recoveredOrderIds).toEqual([order.id]);
+    expect(enqueuedDispatchJobs[0]).toMatchObject({
+      orderId: order.id,
+      radiusStep: 1,
+      retryAttempt: 1,
+      reason: 'ready_recovery',
+    });
   });
 
   test('scale & concurrency test: 100 riders and 300 orders preserve all assignment invariants', async () => {

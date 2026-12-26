@@ -22,6 +22,11 @@ import {
   DISPATCH_RETRY_BACKOFF_MS,
   OFFER_STATUS,
   OFFER_TTL_MS,
+  READY_DISPATCH_RECOVERY_BATCH_LIMIT,
+  READY_DISPATCH_RECOVERY_BUCKET_MS,
+  READY_DISPATCH_RECOVERY_GRACE_MS,
+  READY_DISPATCH_RECOVERY_LOCK_KEY,
+  READY_DISPATCH_RECOVERY_LOCK_TTL_MS,
   getDispatchOrderLockKey,
 } from './dispatch.constants.js';
 import { DispatchOffer } from './dispatchOffer.model.js';
@@ -636,6 +641,99 @@ export function createDispatchService({
     };
   }
 
+  /**
+   * Distributed-lock guarded recovery sweep for orders stuck in READY with no rider
+   * and no active PENDING or ACCEPTED dispatch offer (e.g., transient enqueue failure or restart).
+   * Uses deterministic bucketed job IDs so concurrent workers cannot duplicate dispatch jobs.
+   */
+  async function sweepUnassignedReadyOrders({
+    nowMs = now(),
+    gracePeriodMs = READY_DISPATCH_RECOVERY_GRACE_MS,
+    bucketMs = READY_DISPATCH_RECOVERY_BUCKET_MS,
+    limit = READY_DISPATCH_RECOVERY_BATCH_LIMIT,
+    lockTtlMs = READY_DISPATCH_RECOVERY_LOCK_TTL_MS,
+  } = {}) {
+    const client = getRedis();
+    const lockToken = crypto.randomUUID();
+    const acquired = await client.set(
+      READY_DISPATCH_RECOVERY_LOCK_KEY,
+      lockToken,
+      'PX',
+      lockTtlMs,
+      'NX'
+    );
+
+    if (acquired !== 'OK') {
+      return {
+        skipped: true,
+        reason: 'lock_held',
+        checkedCount: 0,
+        recoveredCount: 0,
+        recoveredOrderIds: [],
+      };
+    }
+
+    try {
+      const cutoff = new Date(nowMs - gracePeriodMs);
+      const candidates = await OrderModel.find({
+        status: ORDER_STATUS.READY,
+        riderId: null,
+        updatedAt: { $lte: cutoff },
+      })
+        .sort({ updatedAt: 1 })
+        .limit(limit);
+
+      const recoveredOrderIds = [];
+      const bucket = Math.floor(nowMs / bucketMs);
+
+      for (const order of candidates) {
+        if (order.status !== ORDER_STATUS.READY || order.riderId) {
+          continue;
+        }
+
+        const orderId = String(order.id ?? order._id);
+        const existingOffers = await DispatchOfferModel.find({
+          orderId: order._id ?? order.id,
+        });
+
+        // Never redispatch orders with an active PENDING or ACCEPTED offer.
+        const hasActiveOffer = existingOffers.some(
+          (offer) => offer.status === OFFER_STATUS.PENDING || offer.status === OFFER_STATUS.ACCEPTED
+        );
+        if (hasActiveOffer) {
+          continue;
+        }
+
+        // Respect max retry bounds so genuinely exhausted orders do not loop forever.
+        if (existingOffers.length >= maxAttempts) {
+          continue;
+        }
+
+        await enqueueDispatch({
+          orderId,
+          radiusStep: Math.min(existingOffers.length, radiusStepsKm.length - 1),
+          retryAttempt: existingOffers.length,
+          delayMs: 0,
+          reason: 'ready_recovery',
+          jobIdSuffix: `rec-${bucket}`,
+        });
+
+        recoveredOrderIds.push(orderId);
+      }
+
+      return {
+        skipped: false,
+        checkedCount: candidates.length,
+        recoveredCount: recoveredOrderIds.length,
+        recoveredOrderIds,
+      };
+    } finally {
+      await client
+        .eval(RELEASE_LOCK_LUA, 1, READY_DISPATCH_RECOVERY_LOCK_KEY, lockToken)
+        .catch(() => {});
+    }
+  }
+
   return {
     dispatchOrder,
     getPendingOffersForRider,
@@ -643,6 +741,7 @@ export function createDispatchService({
     rejectOffer,
     expireOffer,
     sweepExpiredOffers,
+    sweepUnassignedReadyOrders,
   };
 }
 

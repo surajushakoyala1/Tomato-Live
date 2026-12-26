@@ -10,7 +10,10 @@ import { createOrderService } from '../src/modules/orders/order.service.js';
 import { createPaymentService } from '../src/modules/payments/payment.service.js';
 import { buildSignatureHeader } from '../src/modules/payments/webhookSignature.js';
 import { createDispatchService } from '../src/modules/dispatch/dispatch.service.js';
-import { createRiderLocationService } from '../src/modules/riders/riderLocation.service.js';
+import {
+  UPDATE_LOCATION_IF_NEWER_LUA,
+  createRiderLocationService,
+} from '../src/modules/riders/riderLocation.service.js';
 import { createEvalService } from '../src/modules/eval/eval.service.js';
 
 const TEST_JWT_SECRET = 'test-jwt-secret-key-at-least-32-characters-long';
@@ -81,12 +84,35 @@ function createEvalAndE2EHarness({ evalEnabled = true } = {}) {
     async expire() {
       return 1;
     },
+    async get(key) {
+      return redisStrings.get(key) ?? null;
+    },
     async set(key, value, m1, _ttl, m2) {
       if (m1 === 'PX' && m2 === 'NX' && redisStrings.has(key)) return null;
       redisStrings.set(key, value);
       return 'OK';
     },
-    async eval(_script, _n, key, token) {
+    async eval(script, _n, ...args) {
+      if (script === UPDATE_LOCATION_IF_NEWER_LUA) {
+        const [
+          locationsKey,
+          lastSeenKey,
+          statusKey,
+          metaKey,
+          lngStr,
+          latStr,
+          nowStr,
+          riderId,
+          onlineStatus,
+          metaJson,
+        ] = args;
+        await redis.geoadd(locationsKey, lngStr, latStr, riderId);
+        await redis.zadd(lastSeenKey, nowStr, riderId);
+        await redis.hset(statusKey, riderId, onlineStatus);
+        redisStrings.set(metaKey, metaJson);
+        return 1;
+      }
+      const [key, token] = args;
       if (redisStrings.get(key) === token) {
         redisStrings.delete(key);
         return 1;
@@ -108,6 +134,7 @@ function createEvalAndE2EHarness({ evalEnabled = true } = {}) {
         hget: (...a) => (ops.push(() => redis.hget(...a)), pipe),
         hmget: (...a) => (ops.push(() => redis.hmget(...a)), pipe),
         hgetall: (...a) => (ops.push(() => redis.hgetall(...a)), pipe),
+        get: (...a) => (ops.push(() => redis.get(...a)), pipe),
         del: (...a) => (ops.push(() => redis.del(...a)), pipe),
         expire: (...a) => (ops.push(() => redis.expire(...a)), pipe),
         async exec() {

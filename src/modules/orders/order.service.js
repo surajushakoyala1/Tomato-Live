@@ -553,7 +553,7 @@ export function createOrderService({
       } catch (err) {
         logger.error(
           { err, orderId: String(updatedOrder._id ?? updatedOrder.id) },
-          'Failed to enqueue dispatch job after order became READY'
+          'Failed to enqueue dispatch job after order became READY; recovery sweep will retry'
         );
       }
     }

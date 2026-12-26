@@ -14,6 +14,7 @@ import {
 import {
   MARK_OFFLINE_IF_STALE_LUA,
   RELEASE_LOCK_LUA,
+  UPDATE_LOCATION_IF_NEWER_LUA,
   createRiderLocationService,
 } from '../src/modules/riders/riderLocation.service.js';
 
@@ -160,7 +161,14 @@ function createFakeRedis() {
       ttls.set(key, Number(seconds));
       return 1;
     },
-    async set(key, value, mode1, _ttl, mode2) {
+    async get(key) {
+      if (hashes.has(key)) {
+        const err = new Error('WRONGTYPE Operation against a key holding the wrong kind of value');
+        throw err;
+      }
+      return strings.get(key) ?? null;
+    },
+    async set(key, value, mode1, ttl, mode2) {
       if (mode1 === 'PX' && mode2 === 'NX') {
         if (strings.has(key)) {
           return null;
@@ -168,10 +176,44 @@ function createFakeRedis() {
         strings.set(key, value);
         return 'OK';
       }
+      hashes.delete(key);
       strings.set(key, value);
+      if (mode1 === 'EX' && ttl !== undefined) {
+        ttls.set(key, Number(ttl));
+      }
       return 'OK';
     },
     async eval(script, _numKeys, ...args) {
+      if (script === UPDATE_LOCATION_IF_NEWER_LUA) {
+        const [
+          locationsKey,
+          lastSeenKey,
+          statusKey,
+          metaKey,
+          lngStr,
+          latStr,
+          nowStr,
+          riderId,
+          onlineStatus,
+          metaJson,
+          ttlStr,
+        ] = args;
+        const currentLastSeen = sortedSets.get(lastSeenKey)?.get(riderId);
+        if (currentLastSeen !== undefined && Number(currentLastSeen) > Number(nowStr)) {
+          return 0;
+        }
+        commands.push(['geoadd', locationsKey, Number(lngStr), Number(latStr), riderId]);
+        commands.push(['zadd', lastSeenKey, Number(nowStr), riderId]);
+        commands.push(['hset', statusKey, riderId, onlineStatus]);
+        commands.push(['set', metaKey, metaJson, 'EX', Number(ttlStr)]);
+        ensureMap(geoSets, locationsKey).set(riderId, [lngStr, latStr]);
+        ensureMap(sortedSets, lastSeenKey).set(riderId, Number(nowStr));
+        ensureMap(hashes, statusKey).set(riderId, onlineStatus);
+        hashes.delete(metaKey);
+        strings.set(metaKey, metaJson);
+        ttls.set(metaKey, Number(ttlStr));
+        return 1;
+      }
       if (script === MARK_OFFLINE_IF_STALE_LUA) {
         const [lastSeenKey, statusKey, locationsKey, riderId, cutoffStr, offlineStatus] = args;
         const lastSeen = sortedSets.get(lastSeenKey)?.get(riderId);
@@ -208,12 +250,17 @@ function createFakeRedis() {
         hget: (...args) => (ops.push(() => client.hget(...args)), pipe),
         hmget: (...args) => (ops.push(() => client.hmget(...args)), pipe),
         hgetall: (...args) => (ops.push(() => client.hgetall(...args)), pipe),
+        get: (...args) => (ops.push(() => client.get(...args)), pipe),
         del: (...args) => (ops.push(() => client.del(...args)), pipe),
         expire: (...args) => (ops.push(() => client.expire(...args)), pipe),
         async exec() {
           const out = [];
           for (const op of ops) {
-            out.push([null, await op()]);
+            try {
+              out.push([null, await op()]);
+            } catch (err) {
+              out.push([err, null]);
+            }
           }
           return out;
         },
@@ -522,5 +569,73 @@ describe('Phase 5 – Rider Location Management', () => {
 
     expect(sweep.markedOffline).toEqual([]);
     expect(await redis.hget(REDIS_KEYS.RIDER_STATUS, rider1.user.id)).toBe(RIDER_STATUS.ONLINE);
+  });
+
+  test('ignores out-of-order concurrent GPS update with an older timestamp and preserves newer state', async () => {
+    const { redis, locationService, rider1, getNow } = createHarness();
+    const tNewer = getNow() + 10_000;
+    const tOlder = getNow() + 5_000;
+
+    // Concurrent out-of-order arrival: newer ping commits first, older ping arrives second.
+    const [resNew, resOld] = await Promise.all([
+      locationService.updateLocation({
+        riderId: rider1.user.id,
+        lat: 17.505,
+        lng: 78.415,
+        heading: 180,
+        speed: 30,
+        nowMs: tNewer,
+      }),
+      locationService.updateLocation({
+        riderId: rider1.user.id,
+        lat: 17.49,
+        lng: 78.39,
+        heading: 45,
+        speed: 10,
+        nowMs: tOlder,
+      }),
+    ]);
+
+    expect(resNew.lat).toBe(17.505);
+    // Stale ping returns the preserved newer state rather than overwriting it.
+    expect(resOld.lat).toBe(17.505);
+    expect(resOld.lng).toBe(78.415);
+
+    expect(Number(await redis.zscore(REDIS_KEYS.RIDER_LAST_SEEN, rider1.user.id))).toBe(tNewer);
+    const stored = await locationService.getRiderLocation(rider1.user.id, { nowMs: tNewer });
+    expect(stored).toMatchObject({
+      lat: 17.505,
+      lng: 78.415,
+      heading: 180,
+      speed: 30,
+      status: RIDER_STATUS.ONLINE,
+      isOnline: true,
+    });
+  });
+
+  test('reads legacy Hash rider metadata seamlessly during rolling deployment', async () => {
+    const { redis, locationService, rider1, getNow } = createHarness();
+    const t0 = getNow();
+    const metaKey = getRiderMetaKey(rider1.user.id);
+
+    await redis.geoadd(REDIS_KEYS.RIDER_LOCATIONS, 78.399, 17.493, rider1.user.id);
+    await redis.zadd(REDIS_KEYS.RIDER_LAST_SEEN, t0, rider1.user.id);
+    await redis.hset(REDIS_KEYS.RIDER_STATUS, rider1.user.id, RIDER_STATUS.ONLINE);
+    await redis.hset(metaKey, {
+      lat: '17.493',
+      lng: '78.399',
+      heading: '120',
+      speed: '22',
+      updatedAt: new Date(t0).toISOString(),
+    });
+
+    const retrieved = await locationService.getRiderLocation(rider1.user.id, { nowMs: t0 });
+    expect(retrieved).toMatchObject({
+      lat: 17.493,
+      lng: 78.399,
+      heading: 120,
+      speed: 22,
+      status: RIDER_STATUS.ONLINE,
+    });
   });
 });

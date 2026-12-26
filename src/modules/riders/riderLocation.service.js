@@ -10,6 +10,26 @@ import {
 } from './rider.constants.js';
 
 /**
+ * Atomically updates rider GEO, last_seen, ONLINE status, and metadata JSON with TTL
+ * ONLY when nowMs is greater than or equal to the currently stored last_seen score.
+ *
+ * Replaces the previous 6-command pipeline (GEOADD, ZADD, HSET, DEL, HSET, EXPIRE)
+ * with 1 atomic Lua round-trip executing 5 Redis commands (1 ZSCORE guard + 4 writes),
+ * preventing concurrent out-of-order GPS pings from overwriting newer timestamps.
+ */
+const UPDATE_LOCATION_IF_NEWER_LUA = `
+local currentLastSeen = redis.call('ZSCORE', KEYS[2], ARGV[4])
+if currentLastSeen and tonumber(currentLastSeen) > tonumber(ARGV[3]) then
+  return 0
+end
+redis.call('GEOADD', KEYS[1], ARGV[1], ARGV[2], ARGV[4])
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4])
+redis.call('HSET', KEYS[3], ARGV[4], ARGV[5])
+redis.call('SET', KEYS[4], ARGV[6], 'EX', ARGV[7])
+return 1
+`;
+
+/**
  * Atomically marks a rider OFFLINE only if their last_seen score is still <= cutoffMs.
  * Prevents a fresh GPS ping arriving mid-sweep from being erroneously overwritten.
  */
@@ -42,6 +62,28 @@ function parseFiniteNumber(value) {
   return Number.isFinite(num) ? num : null;
 }
 
+function parseMetaValue(raw) {
+  if (!raw) {
+    return null;
+  }
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === 'object' && Object.keys(raw).length > 0) {
+    return raw;
+  }
+  return null;
+}
+
+function isWrongTypeError(err) {
+  return Boolean(err && String(err.message ?? '').includes('WRONGTYPE'));
+}
+
 export function createRiderLocationService({
   getClient = getRedisClient,
   offlineThresholdMs = RIDER_OFFLINE_THRESHOLD_MS,
@@ -53,28 +95,46 @@ export function createRiderLocationService({
     const metaKey = getRiderMetaKey(riderId);
     const updatedAt = new Date(nowMs).toISOString();
 
-    const metaFields = {
-      lat: String(lat),
-      lng: String(lng),
+    const metaPayload = {
+      lat,
+      lng,
       updatedAt,
-      ...(heading !== undefined ? { heading: String(heading) } : {}),
-      ...(speed !== undefined ? { speed: String(speed) } : {}),
+      ...(heading !== undefined ? { heading } : {}),
+      ...(speed !== undefined ? { speed } : {}),
     };
 
-    const pipeline = client.pipeline();
     // Redis GEOADD strictly takes (longitude, latitude, member).
-    pipeline.geoadd(REDIS_KEYS.RIDER_LOCATIONS, lng, lat, riderId);
-    pipeline.zadd(REDIS_KEYS.RIDER_LAST_SEEN, nowMs, riderId);
-    pipeline.hset(REDIS_KEYS.RIDER_STATUS, riderId, RIDER_STATUS.ONLINE);
-    // Replace metadata hash cleanly so stale heading/speed from a previous ping do not linger.
-    pipeline.del(metaKey);
-    pipeline.hset(metaKey, metaFields);
-    pipeline.expire(metaKey, metaTtlSeconds);
+    const applied = await client.eval(
+      UPDATE_LOCATION_IF_NEWER_LUA,
+      4,
+      REDIS_KEYS.RIDER_LOCATIONS,
+      REDIS_KEYS.RIDER_LAST_SEEN,
+      REDIS_KEYS.RIDER_STATUS,
+      metaKey,
+      String(lng),
+      String(lat),
+      String(nowMs),
+      String(riderId),
+      RIDER_STATUS.ONLINE,
+      JSON.stringify(metaPayload),
+      String(metaTtlSeconds)
+    );
 
-    const results = await pipeline.exec();
-    const failed = results?.find(([err]) => err);
-    if (failed) {
-      throw failed[0];
+    if (Number(applied) === 0) {
+      // Stale out-of-order GPS ping rejected — return the latest stored state without overwriting it.
+      const current = await getRiderLocation(riderId, { nowMs });
+      if (current) {
+        return {
+          riderId: current.riderId,
+          lat: current.lat,
+          lng: current.lng,
+          ...(current.heading !== null ? { heading: current.heading } : {}),
+          ...(current.speed !== null ? { speed: current.speed } : {}),
+          status: current.status,
+          isOnline: current.isOnline,
+          lastSeen: current.lastSeen,
+        };
+      }
     }
 
     return {
@@ -97,17 +157,34 @@ export function createRiderLocationService({
     pipeline.geopos(REDIS_KEYS.RIDER_LOCATIONS, riderId);
     pipeline.zscore(REDIS_KEYS.RIDER_LAST_SEEN, riderId);
     pipeline.hget(REDIS_KEYS.RIDER_STATUS, riderId);
-    pipeline.hgetall(metaKey);
+    pipeline.get(metaKey);
 
     const results = await pipeline.exec();
-    const failed = results?.find(([err]) => err);
-    if (failed) {
-      throw failed[0];
+    const [
+      [geoErr, geoPosList],
+      [lastSeenErr, lastSeenRaw],
+      [statusErr, storedStatus],
+      [metaErr, metaRaw],
+    ] = results;
+
+    if (geoErr) throw geoErr;
+    if (lastSeenErr) throw lastSeenErr;
+    if (statusErr) throw statusErr;
+
+    let meta = null;
+    if (metaErr) {
+      if (isWrongTypeError(metaErr) && typeof client.hgetall === 'function') {
+        // Seamless backwards compatibility for legacy Hash metadata created before JSON SET migration.
+        meta = parseMetaValue(await client.hgetall(metaKey));
+      } else {
+        throw metaErr;
+      }
+    } else {
+      meta = parseMetaValue(metaRaw);
     }
 
-    const [[, geoPosList], [, lastSeenRaw], [, storedStatus], [, meta]] = results;
     const geoPos = Array.isArray(geoPosList) ? geoPosList[0] : null;
-    const hasMeta = meta && Object.keys(meta).length > 0;
+    const hasMeta = Boolean(meta && Object.keys(meta).length > 0);
 
     if (!geoPos && !hasMeta && !storedStatus) {
       return null;
@@ -279,4 +356,4 @@ export function createRiderLocationService({
 }
 
 export const riderLocationService = createRiderLocationService();
-export { MARK_OFFLINE_IF_STALE_LUA, RELEASE_LOCK_LUA };
+export { MARK_OFFLINE_IF_STALE_LUA, RELEASE_LOCK_LUA, UPDATE_LOCATION_IF_NEWER_LUA };
