@@ -678,6 +678,87 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/payments/sessions': {
+      post: {
+        tags: ['Payments'],
+        summary: 'Initiate a MOCK_GATEWAY demo payment session (feature-flagged)',
+        description:
+          'Available only when `ENABLE_MOCK_PAYMENT_DEMO=true` (returns 404 otherwise). Derives amount strictly from MongoDB `order.total`. Requires owning `CUSTOMER` JWT.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['orderId'],
+                properties: {
+                  orderId: { type: 'string', example: '676c1234abcd5678ef901234' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Existing active payment session returned' },
+          201: { description: 'New MOCK_GATEWAY payment session created' },
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+          404: { description: 'Order not found or demo payment checkout disabled' },
+          409: { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
+    '/api/payments/sessions/{sessionId}': {
+      get: {
+        tags: ['Payments'],
+        summary: 'Fetch MOCK_GATEWAY demo payment session status (feature-flagged)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Payment session details' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/api/payments/sessions/{sessionId}/complete': {
+      post: {
+        tags: ['Payments'],
+        summary:
+          'Simulate MOCK_GATEWAY outcome via server-side HMAC-signed webhook (feature-flagged)',
+        description:
+          'Available only when `ENABLE_MOCK_PAYMENT_DEMO=true`. Builds the webhook event strictly from trusted DB values, signs it server-side with `WEBHOOK_SECRET`, verifies via `verifyWebhookSignature`, and executes `processWebhookEvent`. Never exposes `WEBHOOK_SECRET`.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['outcome'],
+                properties: {
+                  outcome: { type: 'string', enum: ['succeeded', 'failed'], example: 'succeeded' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Outcome verified and processed via signed webhook (or idempotent replay)',
+          },
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+          404: { $ref: '#/components/responses/NotFound' },
+          409: { $ref: '#/components/responses/Conflict' },
+        },
+      },
+    },
     '/api/riders/{id}/location': {
       post: {
         tags: ['Riders'],

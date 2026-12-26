@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { WEBHOOK_EVENT_TYPE_VALUES } from './payment.constants.js';
+import { PAYMENT_SESSION_OUTCOME_VALUES, WEBHOOK_EVENT_TYPE_VALUES } from './payment.constants.js';
+
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 
 export const webhookPayloadSchema = z.object({
   id: z
@@ -21,5 +23,27 @@ export const webhookPayloadSchema = z.object({
       .number({ required_error: 'data.amount is required' })
       .finite('data.amount must be a finite number')
       .min(0, 'data.amount must be non-negative'),
+  }),
+});
+
+export const createPaymentSessionSchema = z.object({
+  orderId: z
+    .string({ required_error: 'orderId is required' })
+    .trim()
+    .regex(OBJECT_ID_REGEX, 'orderId must be a valid 24-character ObjectId'),
+});
+
+export const sessionIdParamsSchema = z.object({
+  sessionId: z
+    .string({ required_error: 'sessionId is required' })
+    .trim()
+    .regex(/^mock_sess_[a-fA-F0-9]{24}$/, 'Invalid payment session ID format'),
+});
+
+export const completePaymentSessionSchema = z.object({
+  outcome: z.enum(PAYMENT_SESSION_OUTCOME_VALUES, {
+    errorMap: () => ({
+      message: `outcome must be one of: ${PAYMENT_SESSION_OUTCOME_VALUES.join(', ')}`,
+    }),
   }),
 });

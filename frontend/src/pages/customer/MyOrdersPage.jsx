@@ -7,15 +7,18 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   MapPin,
   Package,
   PlusCircle,
   RefreshCw,
 } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
 import { normalizeOrdersPage } from '../../utils/orderHistory';
+import { canCustomerPayOrder } from '../../utils/paymentFlow';
 import { formatCurrency, formatDateTime, getErrorMessage, shortId } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -37,6 +40,7 @@ const STATUS_TABS = [
 ];
 
 export function MyOrdersPage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { addOrder } = useSessionOrders();
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -218,6 +222,14 @@ export function MyOrdersPage() {
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {canCustomerPayOrder(order, user) ? (
+                              <Link to={`/orders/${order.id}/pay`}>
+                                <Button size="sm">
+                                  <CreditCard className="h-3.5 w-3.5" />{' '}
+                                  {order.paymentStatus === 'FAILED' ? 'Retry' : 'Pay'}
+                                </Button>
+                              </Link>
+                            ) : null}
                             <Link to={`/tracking/${order.id}`} title="Live Track">
                               <Button variant="ghost" size="sm">
                                 <MapPin className="h-3.5 w-3.5" /> Track
@@ -264,6 +276,14 @@ export function MyOrdersPage() {
                       <StatusBadge status={order.paymentStatus} />
                     </div>
                     <div className="mt-3 flex items-center gap-2 border-t border-cream-200/80 pt-3">
+                      {canCustomerPayOrder(order, user) ? (
+                        <Link to={`/orders/${order.id}/pay`} className="flex-1">
+                          <Button size="sm" className="w-full">
+                            <CreditCard className="h-3.5 w-3.5" />{' '}
+                            {order.paymentStatus === 'FAILED' ? 'Retry Pay' : 'Pay'}
+                          </Button>
+                        </Link>
+                      ) : null}
                       <Link to={`/orders/${order.id}`} className="flex-1">
                         <Button variant="secondary" size="sm" className="w-full">
                           Details <ArrowRight className="h-3.5 w-3.5" />

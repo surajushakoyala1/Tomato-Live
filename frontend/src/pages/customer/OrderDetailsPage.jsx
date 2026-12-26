@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, Bot, Copy, MapPin, RefreshCw, XCircle } from 'lucide-react';
+import { ArrowLeft, Bot, Copy, CreditCard, MapPin, RefreshCw, XCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { orderService } from '../../services/orderService';
 import { ORDER_STATUS, PAYMENT_STATUS, ROLES } from '../../constants';
+import { canCustomerPayOrder, getPaymentActionLabel } from '../../utils/paymentFlow';
 import { formatCurrency, formatDateTime, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -152,6 +153,7 @@ export function OrderDetailsPage() {
 
   const actions = getLegalActions(order, user);
   const canTrackOrAsk = user?.role === ROLES.CUSTOMER || user?.role === ROLES.ADMIN;
+  const canPayOrder = canCustomerPayOrder(order, user);
 
   return (
     <div className="space-y-6">
@@ -187,6 +189,13 @@ export function OrderDetailsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canPayOrder ? (
+            <Link to={`/orders/${order.id}/pay`}>
+              <Button size="sm">
+                <CreditCard className="h-3.5 w-3.5" /> {getPaymentActionLabel(order.paymentStatus)}
+              </Button>
+            </Link>
+          ) : null}
           <Button variant="secondary" size="sm" onClick={() => refetch()} loading={isFetching}>
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
@@ -198,7 +207,7 @@ export function OrderDetailsPage() {
                 </Button>
               </Link>
               <Link to={`/support?orderId=${encodeURIComponent(order.id)}`}>
-                <Button size="sm">
+                <Button variant={canPayOrder ? 'secondary' : 'primary'} size="sm">
                   <Bot className="h-3.5 w-3.5" /> Ask AI Support
                 </Button>
               </Link>

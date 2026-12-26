@@ -370,7 +370,25 @@ export function CreateOrderPage() {
                   {lastResult.order.paymentStatus}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-2">
-                  <Button size="sm" onClick={() => navigate(`/orders/${lastResult.order.id}`)}>
+                  {lastResult.order.status === 'PLACED' &&
+                  lastResult.order.paymentStatus !== 'PAID' ? (
+                    <Button
+                      size="sm"
+                      onClick={() => navigate(`/orders/${lastResult.order.id}/pay`)}
+                    >
+                      Proceed to Payment
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant={
+                      lastResult.order.status === 'PLACED' &&
+                      lastResult.order.paymentStatus !== 'PAID'
+                        ? 'secondary'
+                        : 'primary'
+                    }
+                    size="sm"
+                    onClick={() => navigate(`/orders/${lastResult.order.id}`)}
+                  >
                     View Order
                   </Button>
                   <Button

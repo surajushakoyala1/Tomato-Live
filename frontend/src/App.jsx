@@ -67,6 +67,9 @@ const MyOrdersPage = lazy(() =>
 const OrderDetailsPage = lazy(() =>
   import('./pages/customer/OrderDetailsPage').then((m) => ({ default: m.OrderDetailsPage }))
 );
+const PaymentCheckoutPage = lazy(() =>
+  import('./pages/customer/PaymentCheckoutPage').then((m) => ({ default: m.PaymentCheckoutPage }))
+);
 const RestaurantDashboardPage = lazy(() =>
   import('./pages/restaurant/RestaurantDashboardPage').then((m) => ({
     default: m.RestaurantDashboardPage,
@@ -122,6 +125,7 @@ export default function App() {
               <Route path="/customer/orders" element={<MyOrdersPage />} />
               <Route path="/customer/orders/new" element={<RestaurantsPage />} />
               <Route path="/customer/orders/manual" element={<CreateOrderPage />} />
+              <Route path="/orders/:id/pay" element={<PaymentCheckoutPage />} />
             </Route>
 
             {/* Shared Customer + Admin tracking & AI support */}

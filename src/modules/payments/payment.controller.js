@@ -57,7 +57,35 @@ export function createPaymentController({
     return res.status(result.statusCode).json(result.body);
   });
 
+  const createSession = asyncHandler(async (req, res) => {
+    const result = await service.createPaymentSession({
+      orderId: req.body.orderId,
+      user: req.user,
+    });
+    return res.status(result.statusCode).json(result.body);
+  });
+
+  const getSession = asyncHandler(async (req, res) => {
+    const session = await service.getPaymentSession({
+      sessionId: req.params.sessionId,
+      user: req.user,
+    });
+    return res.status(200).json(session);
+  });
+
+  const completeSession = asyncHandler(async (req, res) => {
+    const result = await service.completeMockPaymentSession({
+      sessionId: req.params.sessionId,
+      outcome: req.body.outcome,
+      user: req.user,
+    });
+    return res.status(result.statusCode).json(result.body);
+  });
+
   return {
     handleWebhook,
+    createSession,
+    getSession,
+    completeSession,
   };
 }

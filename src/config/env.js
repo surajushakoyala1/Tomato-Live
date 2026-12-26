@@ -39,6 +39,7 @@ export const envSchema = z.object({
     .min(1, 'WEBHOOK_SECRET is required'),
   GEMINI_API_KEY: z.string().trim().optional().default(''),
   ENABLE_EVAL_ENDPOINT: booleanStringSchema.optional().default(false),
+  ENABLE_MOCK_PAYMENT_DEMO: booleanStringSchema.optional().default(false),
   RUN_WORKERS_IN_PROCESS: booleanStringSchema.optional().default(true),
   CORS_ORIGIN: z.string().trim().optional().default(''),
 });

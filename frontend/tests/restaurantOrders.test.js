@@ -20,13 +20,19 @@ test('buildRestaurantOrdersParams omits status when ALL and includes status othe
 });
 
 test('getRestaurantOrderActions disables Accept for unpaid PLACED orders', () => {
-  const actions = getRestaurantOrderActions({ status: 'PLACED', paymentStatus: 'PENDING' });
-  const accept = actions.find((a) => a.status === 'ACCEPTED');
-  const cancel = actions.find((a) => a.status === 'CANCELLED');
+  const pendingActions = getRestaurantOrderActions({ status: 'PLACED', paymentStatus: 'PENDING' });
+  const pendingAccept = pendingActions.find((a) => a.status === 'ACCEPTED');
+  const pendingCancel = pendingActions.find((a) => a.status === 'CANCELLED');
 
-  assert.equal(accept.disabled, true);
-  assert.ok(accept.hint);
-  assert.equal(cancel.requiresConfirm, true);
+  assert.equal(pendingAccept.disabled, true);
+  assert.ok(pendingAccept.hint);
+  assert.equal(pendingCancel.requiresConfirm, true);
+
+  const failedActions = getRestaurantOrderActions({ status: 'PLACED', paymentStatus: 'FAILED' });
+  const failedAccept = failedActions.find((a) => a.status === 'ACCEPTED');
+
+  assert.equal(failedAccept.disabled, true);
+  assert.ok(failedAccept.hint);
 });
 
 test('getRestaurantOrderActions enables Accept for PAID PLACED orders and Mark Ready for ACCEPTED', () => {
