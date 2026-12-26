@@ -273,6 +273,18 @@ describe('Combined startup, worker initialization, and production CORS', () => {
     expect(allowed.status).toBe(200);
     expect(allowed.headers['access-control-allow-origin']).toBe('https://tomato-live.vercel.app');
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+    expect(allowed.headers['access-control-expose-headers']).toContain('X-Idempotent-Replay');
+    expect(allowed.headers['access-control-expose-headers']).toContain('X-Request-Id');
+
+    const preflight = await request(app)
+      .options('/api/orders')
+      .set('Origin', 'https://tomato-live.vercel.app')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type,idempotency-key');
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('https://tomato-live.vercel.app');
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true');
+    expect(preflight.headers['access-control-allow-headers']).toContain('idempotency-key');
 
     const denied = await request(app).get('/api/health').set('Origin', 'https://evil.example.com');
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();

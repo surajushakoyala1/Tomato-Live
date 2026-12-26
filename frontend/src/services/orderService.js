@@ -1,7 +1,12 @@
 import { api } from './api';
+import { extractCreatedOrder } from '../utils/apiConfig';
 
 export const orderService = {
   async createOrder({ restaurantId, items, deliveryLocation, idempotencyKey }) {
+    if (!idempotencyKey || !String(idempotencyKey).trim()) {
+      throw new Error('Idempotency-Key is required to create an order.');
+    }
+
     const response = await api.post(
       '/api/orders',
       {
@@ -11,15 +16,22 @@ export const orderService = {
       },
       {
         headers: {
-          'Idempotency-Key': idempotencyKey,
+          'Idempotency-Key': String(idempotencyKey).trim(),
         },
       }
     );
 
-    return {
-      order: response.data,
-      replayed: response.headers['x-idempotent-replay'] === 'true',
-    };
+    const parsed = extractCreatedOrder(response);
+
+    // Safe diagnostic log: never logs JWTs, credentials, or secrets.
+    console.info('[Tomato Live API] order created', {
+      orderId: parsed.order.id,
+      status: parsed.order.status,
+      replayed: parsed.replayed,
+      httpStatus: response.status,
+    });
+
+    return parsed;
   },
 
   async getOrderById(orderId, { signal } = {}) {

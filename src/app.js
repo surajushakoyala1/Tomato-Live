@@ -43,9 +43,10 @@ export function buildCorsOptions({ corsOrigin, nodeEnv } = {}) {
   const rawOrigin = corsOrigin ?? process.env.CORS_ORIGIN ?? '';
   const envName = nodeEnv ?? process.env.NODE_ENV ?? 'development';
   const allowedOrigins = parseCorsOrigins(rawOrigin);
+  const exposedHeaders = ['X-Idempotent-Replay', 'X-Request-Id'];
 
   if (allowedOrigins.includes('*')) {
-    return { origin: true, credentials: true };
+    return { origin: true, credentials: true, exposedHeaders };
   }
 
   if (allowedOrigins.length > 0) {
@@ -56,9 +57,14 @@ export function buildCorsOptions({ corsOrigin, nodeEnv } = {}) {
           return callback(null, true);
         }
         const normalized = origin.trim().replace(/\/+$/, '');
-        return callback(null, allowSet.has(normalized));
+        const allowed = allowSet.has(normalized);
+        if (!allowed) {
+          logger.warn({ origin: normalized, env: envName }, 'CORS origin rejected by allowlist');
+        }
+        return callback(null, allowed);
       },
       credentials: true,
+      exposedHeaders,
     };
   }
 
@@ -68,13 +74,17 @@ export function buildCorsOptions({ corsOrigin, nodeEnv } = {}) {
     );
     return {
       origin(origin, callback) {
+        if (origin) {
+          logger.warn({ origin, env: envName }, 'CORS origin blocked because CORS_ORIGIN is empty');
+        }
         return callback(null, !origin);
       },
       credentials: true,
+      exposedHeaders,
     };
   }
 
-  return { origin: true, credentials: true };
+  return { origin: true, credentials: true, exposedHeaders };
 }
 
 export function createApp({

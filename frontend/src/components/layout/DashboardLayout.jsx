@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { healthService } from '../../services/healthService';
-import { ROLES } from '../../constants';
+import { ROLES, IS_API_URL_MISSING_IN_PROD } from '../../constants';
 import { cn } from '../../utils';
 import { Logo } from '../common/Logo';
 import { StatusBadge } from '../common/StatusBadge';
@@ -200,6 +200,16 @@ export function DashboardLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+          {IS_API_URL_MISSING_IN_PROD ? (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+            >
+              <strong>Configuration error:</strong>{' '}
+              <code className="font-mono">VITE_API_BASE_URL</code> was missing when this production
+              frontend was built. Configure it in Vercel and redeploy.
+            </div>
+          ) : null}
           <Suspense fallback={<RouteFallback />}>
             <Outlet />
           </Suspense>

@@ -3,11 +3,13 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { orderService } from '../../services/orderService';
 import { restaurantService } from '../../services/restaurantService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
+import { IS_API_URL_MISSING_IN_PROD } from '../../constants';
 import { formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -37,9 +39,11 @@ const createOrderSchema = z.object({
 
 export function CreateOrderPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { addOrder } = useSessionOrders();
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [lastResult, setLastResult] = useState(null);
+  const [submitError, setSubmitError] = useState(null);
 
   const {
     register,
@@ -61,9 +65,33 @@ export function CreateOrderPage() {
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const lat = Number(watch('lat'));
   const lng = Number(watch('lng'));
-  const validCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const validCoords =
+    Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+  const onInvalid = (validationErrors) => {
+    const failedFields = Object.keys(validationErrors || {});
+    const message =
+      validationErrors?.restaurantId?.message ||
+      validationErrors?.items?.message ||
+      validationErrors?.lat?.message ||
+      validationErrors?.lng?.message ||
+      'Please fix the highlighted order form errors before submitting.';
+
+    // Safe diagnostic log: never logs JWTs, credentials, or secrets.
+    console.warn('[Tomato Live Order Form] validation blocked submit', { failedFields });
+    setSubmitError(message);
+    toast.error(message);
+  };
 
   const onSubmit = async (values) => {
+    setSubmitError(null);
+    // Safe diagnostic log: never logs JWTs, credentials, or secrets.
+    console.info('[Tomato Live Order Form] submitting order', {
+      restaurantId: values.restaurantId,
+      itemCount: values.items.length,
+      idempotencyKey,
+    });
+
     try {
       const { order, replayed } = await orderService.createOrder({
         restaurantId: values.restaurantId,
@@ -76,6 +104,8 @@ export function CreateOrderPage() {
         idempotencyKey,
       });
 
+      queryClient.setQueryData(['order', order.id], order);
+      queryClient.invalidateQueries({ queryKey: ['order', order.id] });
       addOrder(order.id);
       setLastResult({ order, replayed });
 
@@ -85,7 +115,9 @@ export function CreateOrderPage() {
         toast.success(`Order placed! Backend total: ${formatCurrency(order.total)}`);
       }
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to create order'));
+      const message = getErrorMessage(error, 'Failed to create order');
+      setSubmitError(message);
+      toast.error(message);
     }
   };
 
@@ -105,6 +137,23 @@ export function CreateOrderPage() {
         description={restaurantService.unavailableReason}
       />
 
+      {IS_API_URL_MISSING_IN_PROD ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Production API URL is not configured</p>
+            <p className="mt-0.5 text-xs">
+              Set <code className="font-mono">VITE_API_BASE_URL</code> in Vercel Project Settings
+              and trigger a fresh redeploy so orders are sent to your Render backend instead of
+              failing locally.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader
@@ -112,7 +161,16 @@ export function CreateOrderPage() {
             subtitle="Prices and totals are always computed by the backend from the Restaurant menu."
           />
           <CardBody>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+            <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5" noValidate>
+              {submitError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              ) : null}
               <div>
                 <label htmlFor="restaurantId" className="block text-xs font-semibold text-slate-700">
                   Restaurant ID (MongoDB ObjectId)
@@ -255,7 +313,7 @@ export function CreateOrderPage() {
               </div>
 
               <Button type="submit" loading={isSubmitting} size="lg" className="w-full">
-                Place Order
+                {isSubmitting ? 'Creating Order…' : 'Place Order'}
               </Button>
             </form>
           </CardBody>
@@ -302,6 +360,17 @@ export function CreateOrderPage() {
                     onClick={() => navigate(`/tracking/${lastResult.order.id}`)}
                   >
                     Live Track
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setLastResult(null);
+                      setSubmitError(null);
+                      setIdempotencyKey(generateIdempotencyKey());
+                    }}
+                  >
+                    Create Another
                   </Button>
                 </div>
               </CardBody>
