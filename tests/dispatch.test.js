@@ -686,6 +686,8 @@ describe('Phase 6 – Asynchronous Dispatch Engine', () => {
     expect(listRes.body).toEqual({
       offers: [{ offer_id: offer.offerId, order_id: order.id }],
     });
+    expect(Object.keys(listRes.body.offers[0]).sort()).toEqual(['offer_id', 'order_id']);
+    expect(listRes.body.offers[0].expiresAt).toBeUndefined();
 
     const acceptRes = await request(app)
       .post(`/api/riders/${rider.user.id}/offers/${offer.offerId}/accept`)
@@ -710,6 +712,39 @@ describe('Phase 6 – Asynchronous Dispatch Engine', () => {
     expect(replayRes.status).toBe(200);
     expect(replayRes.body.idempotent).toBe(true);
     expect(riderProfiles.get(rider.user.id).activeOrders).toBe(1);
+  });
+
+  test('GET /api/riders/:id/offers returns exact { offers: [] }, blocks other riders, and excludes expired offers', async () => {
+    const { app, dispatchService, addRestaurant, addReadyOrder, addRider, advanceMs } =
+      createDispatchTestHarness();
+    const { rest } = addRestaurant();
+    const order = addReadyOrder({ restaurantId: rest.id });
+    const riderA = addRider({ lat: 17.493, lng: 78.399, capacity: 2 });
+    const riderB = addRider({ lat: 17.496, lng: 78.402, capacity: 2 });
+
+    // Empty offers response matches exact contract.
+    const emptyRes = await request(app)
+      .get(`/api/riders/${riderA.user.id}/offers`)
+      .set('Authorization', `Bearer ${riderA.token}`);
+    expect(emptyRes.status).toBe(200);
+    expect(emptyRes.body).toEqual({ offers: [] });
+    expect(Object.keys(emptyRes.body)).toEqual(['offers']);
+
+    // Offer created for riderA must never be accessible to riderB.
+    await dispatchService.dispatchOrder({ orderId: order.id });
+    const forbiddenRes = await request(app)
+      .get(`/api/riders/${riderA.user.id}/offers`)
+      .set('Authorization', `Bearer ${riderB.token}`);
+    expect(forbiddenRes.status).toBe(403);
+    expect(forbiddenRes.body.code).toBe('FORBIDDEN');
+
+    // After 30s TTL elapses, expired offer is excluded.
+    advanceMs(OFFER_TTL_MS + 1000);
+    const expiredRes = await request(app)
+      .get(`/api/riders/${riderA.user.id}/offers`)
+      .set('Authorization', `Bearer ${riderA.token}`);
+    expect(expiredRes.status).toBe(200);
+    expect(expiredRes.body).toEqual({ offers: [] });
   });
 
   test('handles offer rejection by offering the next eligible rider without re-offering the rejecting rider', async () => {
@@ -907,6 +942,22 @@ describe('Phase 6 – Asynchronous Dispatch Engine', () => {
     expect(res.nextRadiusStep).toBe(1);
     expect(res.delayMs).toBeGreaterThan(0);
     expect(enqueuedDispatchJobs).toHaveLength(1);
+  });
+
+  test('creates no offer when no eligible rider exists and stops cleanly after max attempts', async () => {
+    const { dispatchService, addRestaurant, addReadyOrder, offers, enqueuedDispatchJobs } =
+      createDispatchTestHarness();
+    const { rest } = addRestaurant();
+    const order = addReadyOrder({ restaurantId: rest.id });
+
+    const res = await dispatchService.dispatchOrder({
+      orderId: order.id,
+      radiusStep: 4,
+      retryAttempt: 4,
+    });
+    expect(res.status).toBe('exhausted');
+    expect(offers.size).toBe(0);
+    expect(enqueuedDispatchJobs).toHaveLength(0);
   });
 
   test('scale & concurrency test: 100 riders and 300 orders preserve all assignment invariants', async () => {

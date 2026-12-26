@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Activity, Check, RefreshCw, X } from 'lucide-react';
+import { Activity, Check, Info, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { riderService } from '../../services/riderService';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { ORDER_STATUS } from '../../constants';
+import {
+  classifyOffersViewState,
+  getOfferActionErrorMessage,
+} from '../../utils/riderOffers';
 import { formatCurrency, getErrorCode, getErrorMessage, shortId } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';
-import { BackendGapNotice } from '../../components/common/BackendGapNotice';
 import { OrderLookupCard } from '../../components/orders/OrderLookupCard';
 import { RiderLocationPanel } from './RiderLocationPanel';
 
@@ -26,6 +29,8 @@ export function RiderDashboardPage({ section = 'all' }) {
   const {
     data: offersData,
     isLoading: offersLoading,
+    isError: offersError,
+    error: offersQueryError,
     refetch: refetchOffers,
     isFetching: offersFetching,
   } = useQuery({
@@ -45,13 +50,7 @@ export function RiderDashboardPage({ section = 'all' }) {
     },
     onError: (err) => {
       const code = getErrorCode(err);
-      if (code === 'OFFER_EXPIRED') {
-        toast.error('Offer expired before acceptance (HTTP 409).');
-      } else if (code === 'RIDER_AT_CAPACITY') {
-        toast.error('You are currently at maximum delivery capacity.');
-      } else {
-        toast.error(getErrorMessage(err));
-      }
+      toast.error(getOfferActionErrorMessage(code, getErrorMessage(err)));
       queryClient.invalidateQueries({ queryKey: ['rider-offers', user.id] });
     },
   });
@@ -98,7 +97,12 @@ export function RiderDashboardPage({ section = 'all' }) {
     }
   };
 
-  const offers = offersData?.offers || [];
+  const offersView = classifyOffersViewState({
+    isLoading: offersLoading,
+    isError: offersError,
+    data: offersData,
+  });
+  const offers = offersView.offers;
   const assignedOrders = orderQueries
     .map((q) => q.data)
     .filter((o) => o && String(o.riderId) === String(user?.id));
@@ -122,11 +126,25 @@ export function RiderDashboardPage({ section = 'all' }) {
 
       {section === 'all' || section === 'offers' ? (
         <>
-          <BackendGapNotice
-            title="Offer expiry countdown note"
-            endpoint="GET /api/riders/:id/offers"
-            description="Per the assessment contract, the offers endpoint returns strictly { offers: [{ offer_id, order_id }] } without an expiresAt field. Backend strictly enforces the 30-second TTL and returns HTTP 409 OFFER_EXPIRED on late acceptance."
-          />
+          <div
+            role="note"
+            className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <p className="leading-relaxed">
+              Live offers are fetched from{' '}
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-800">
+                GET /api/riders/:id/offers
+              </code>
+              . Per the assessment contract, responses contain only{' '}
+              <code className="font-mono text-[11px]">offer_id</code> and{' '}
+              <code className="font-mono text-[11px]">order_id</code> (no{' '}
+              <code className="font-mono text-[11px]">expiresAt</code> countdown). The server
+              enforces the 30-second acceptance window and returns{' '}
+              <code className="font-mono text-[11px]">HTTP 409 OFFER_EXPIRED</code> on late
+              acceptance.
+            </p>
+          </div>
 
           <Card>
             <CardHeader
@@ -144,13 +162,25 @@ export function RiderDashboardPage({ section = 'all' }) {
               }
             />
             <CardBody>
-              {offersLoading ? (
+              {offersView.kind === 'loading' ? (
                 <p className="text-sm text-slate-500">Checking for offers…</p>
-              ) : offers.length === 0 ? (
+              ) : offersView.kind === 'error' ? (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-800"
+                >
+                  <p className="font-semibold">
+                    {getErrorMessage(offersQueryError, 'Failed to fetch delivery offers')}
+                  </p>
+                  <Button variant="secondary" size="sm" onClick={() => refetchOffers()}>
+                    Retry
+                  </Button>
+                </div>
+              ) : offersView.kind === 'empty' ? (
                 <EmptyState
                   icon={Activity}
                   title="No pending offers"
-                  description="Enable GPS location sharing so the dispatch worker sees you online within range."
+                  description="Stay online with GPS sharing enabled. Offers appear automatically once a paid order is accepted by a restaurant and marked READY."
                 />
               ) : (
                 <div className="space-y-3">

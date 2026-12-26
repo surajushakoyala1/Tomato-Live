@@ -52,6 +52,12 @@ const CustomerDashboardPage = lazy(() =>
     default: m.CustomerDashboardPage,
   }))
 );
+const RestaurantsPage = lazy(() =>
+  import('./pages/customer/RestaurantsPage').then((m) => ({ default: m.RestaurantsPage }))
+);
+const RestaurantMenuPage = lazy(() =>
+  import('./pages/customer/RestaurantMenuPage').then((m) => ({ default: m.RestaurantMenuPage }))
+);
 const CreateOrderPage = lazy(() =>
   import('./pages/customer/CreateOrderPage').then((m) => ({ default: m.CreateOrderPage }))
 );
@@ -111,8 +117,11 @@ export default function App() {
             {/* Customer routes */}
             <Route element={<ProtectedRoute allowedRoles={[ROLES.CUSTOMER]} />}>
               <Route path="/customer" element={<CustomerDashboardPage />} />
+              <Route path="/customer/restaurants" element={<RestaurantsPage />} />
+              <Route path="/customer/restaurants/:id" element={<RestaurantMenuPage />} />
               <Route path="/customer/orders" element={<MyOrdersPage />} />
-              <Route path="/customer/orders/new" element={<CreateOrderPage />} />
+              <Route path="/customer/orders/new" element={<RestaurantsPage />} />
+              <Route path="/customer/orders/manual" element={<CreateOrderPage />} />
             </Route>
 
             {/* Shared Customer + Admin tracking & AI support */}

@@ -10,6 +10,7 @@ import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createRestaurantRouter } from './modules/restaurants/restaurant.routes.js';
 import { createOrderRouter } from './modules/orders/order.routes.js';
 import { createPaymentRouter } from './modules/payments/payment.routes.js';
 import { createRiderRouter } from './modules/riders/rider.routes.js';
@@ -92,6 +93,7 @@ export function createApp({
   corsOrigin,
   nodeEnv,
   authRouterOptions,
+  restaurantRouterOptions,
   orderRouterOptions,
   paymentRouterOptions,
   riderRouterOptions,
@@ -126,6 +128,7 @@ export function createApp({
 
   app.use('/api/health', createHealthRouter(healthCheckers));
   app.use('/api/auth', createAuthRouter(authRouterOptions));
+  app.use('/api/restaurants', createRestaurantRouter(restaurantRouterOptions));
   app.use('/api/orders', createOrderRouter(orderRouterOptions));
   app.use('/api/payments', createPaymentRouter(paymentRouterOptions));
   app.use('/api/riders', createRiderRouter(riderRouterOptions));

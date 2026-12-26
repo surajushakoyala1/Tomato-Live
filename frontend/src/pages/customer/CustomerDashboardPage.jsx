@@ -23,9 +23,9 @@ export function CustomerDashboardPage() {
           grounded Gemini AI support assistant about any order.
         </p>
         <div className="mt-5 flex flex-wrap gap-2.5">
-          <Link to="/customer/orders/new">
+          <Link to="/customer/restaurants">
             <Button variant="inverted">
-              <PlusCircle className="h-4 w-4" /> Create New Order
+              <PlusCircle className="h-4 w-4" /> Browse Restaurants
             </Button>
           </Link>
           <Link to="/tracking">

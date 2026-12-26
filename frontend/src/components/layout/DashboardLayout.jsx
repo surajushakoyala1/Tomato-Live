@@ -43,6 +43,7 @@ function getNavItems(role) {
   if (role === ROLES.CUSTOMER) {
     return [
       { to: '/customer', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/customer/restaurants', label: 'Restaurants', icon: Store },
       { to: '/customer/orders/new', label: 'Create Order', icon: PlusCircle },
       { to: '/customer/orders', label: 'My Orders', icon: Package },
       { to: '/tracking', label: 'Live Tracking', icon: MapPin },

@@ -2,18 +2,16 @@ import { useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { orderService } from '../../services/orderService';
-import { restaurantService } from '../../services/restaurantService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { IS_API_URL_MISSING_IN_PROD } from '../../constants';
 import { formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
-import { BackendGapNotice } from '../../components/common/BackendGapNotice';
 import { DeliveryMap } from '../../components/maps/LazyDeliveryMap';
 
 const objectIdRegex = /^[a-fA-F0-9]{24}$/;
@@ -123,19 +121,21 @@ export function CreateOrderPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Create Order</h1>
-        <p className="text-sm text-slate-500">
-          Submits directly to <code className="font-mono text-xs">POST /api/orders</code> with
-          backend-calculated totals and an <code className="font-mono text-xs">Idempotency-Key</code>.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Create Order (Manual ID Mode)</h1>
+          <p className="text-sm text-slate-500">
+            Advanced form submitting raw IDs directly to{' '}
+            <code className="font-mono text-xs">POST /api/orders</code> with backend-calculated
+            totals and an <code className="font-mono text-xs">Idempotency-Key</code>.
+          </p>
+        </div>
+        <Link to="/customer/restaurants">
+          <Button variant="secondary" size="sm">
+            <ArrowLeft className="h-3.5 w-3.5" /> Browse Restaurants
+          </Button>
+        </Link>
       </div>
-
-      <BackendGapNotice
-        title="Restaurant catalog endpoint unavailable"
-        endpoint="GET /api/restaurants"
-        description={restaurantService.unavailableReason}
-      />
 
       {IS_API_URL_MISSING_IN_PROD ? (
         <div

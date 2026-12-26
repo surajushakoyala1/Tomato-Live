@@ -20,6 +20,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:connections": "node scripts/verify-connections.js",
+    "seed:restaurants": "node scripts/seed-restaurants.js",
     "simulate": "node scripts/simulate-delivery.js",
     "simulate:stress": "node scripts/simulate-delivery.js --riders=100 --orders=300 --workers=4 --reject-rate=0.1 --expiry-rate=0.05"
   },

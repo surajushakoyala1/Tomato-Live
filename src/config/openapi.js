@@ -15,6 +15,7 @@ export const openApiSpec = {
   tags: [
     { name: 'Health', description: 'Application and dependency health checks' },
     { name: 'Auth', description: 'JWT authentication and role-based access control' },
+    { name: 'Restaurants', description: 'Active restaurant catalog and menu browsing' },
     { name: 'Orders', description: 'Idempotent order creation, lookup, and state transitions' },
     { name: 'Tracking', description: 'Server-Sent Events (SSE) real-time customer tracking' },
     { name: 'Payments', description: 'HMAC-SHA256 signed payment webhook processing' },
@@ -256,6 +257,150 @@ export const openApiSpec = {
         responses: {
           200: { description: 'Authenticated user profile (no password hash)' },
           401: { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/api/restaurants': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'List active restaurants with pagination and search',
+        parameters: [
+          {
+            name: 'page',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 50, default: 12 },
+          },
+          {
+            name: 'search',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', example: 'Biryani' },
+          },
+        ],
+        responses: {
+          200: {
+            description: 'Paginated active restaurant summaries (public catalog, no ownerId)',
+            content: {
+              'application/json': {
+                example: {
+                  restaurants: [
+                    {
+                      id: '676c1234abcd5678ef900001',
+                      name: 'Deccan Spice House',
+                      isActive: true,
+                      location: { lat: 17.4932, lng: 78.3991 },
+                      menuItemCount: 5,
+                      availableItemCount: 5,
+                    },
+                  ],
+                  pagination: { page: 1, limit: 12, total: 5, totalPages: 1 },
+                },
+              },
+            },
+          },
+          400: { $ref: '#/components/responses/BadRequest' },
+        },
+      },
+    },
+    '/api/restaurants/mine': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'List restaurants owned by the authenticated RESTAURANT user (or all for ADMIN)',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: { description: 'Owned restaurant summaries' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+        },
+      },
+    },
+    '/api/restaurants/{id}/orders': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'List incoming orders for a restaurant owned by the authenticated user (or ADMIN)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'page',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+          },
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: {
+              type: 'string',
+              enum: ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
+            },
+          },
+        ],
+        responses: {
+          200: {
+            description:
+              'Paginated incoming orders sorted newest-first with status counts and minimal customer context (no email/credentials).',
+          },
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: { $ref: '#/components/responses/Forbidden' },
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/api/restaurants/{id}/menu': {
+      get: {
+        tags: ['Restaurants'],
+        summary: 'Retrieve menu items for an active restaurant',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'availableOnly',
+            in: 'query',
+            required: false,
+            schema: { type: 'boolean', default: false },
+          },
+        ],
+        responses: {
+          200: {
+            description: 'Restaurant info and embedded menu items',
+            content: {
+              'application/json': {
+                example: {
+                  restaurant: {
+                    id: '676c1234abcd5678ef900001',
+                    name: 'Deccan Spice House',
+                    isActive: true,
+                    location: { lat: 17.4932, lng: 78.3991 },
+                  },
+                  menu: [
+                    {
+                      itemId: 'item_biryani_1',
+                      name: 'Hyderabadi Chicken Dum Biryani',
+                      price: 299,
+                      isAvailable: true,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: { $ref: '#/components/responses/BadRequest' },
+          404: { $ref: '#/components/responses/NotFound' },
         },
       },
     },
