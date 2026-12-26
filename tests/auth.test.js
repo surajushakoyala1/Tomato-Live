@@ -91,12 +91,33 @@ function createInMemoryUserModel() {
       users.set(id, record);
       return wrapUser(record, false);
     },
+    async findByIdAndDelete(id) {
+      const key = String(id);
+      const record = users.get(key) ?? null;
+      users.delete(key);
+      return record;
+    },
   };
 }
 
-function buildTestApp() {
+function createInMemoryRiderProfileModel() {
+  const profiles = new Map();
+
+  return {
+    _store: profiles,
+    async findOneAndUpdate(filter, update, _options = {}) {
+      const userId = String(filter.userId);
+      if (!profiles.has(userId)) {
+        profiles.set(userId, { ...(update.$setOnInsert ?? {}), userId });
+      }
+      return profiles.get(userId);
+    },
+  };
+}
+
+function buildTestApp({ RiderProfileModel = createInMemoryRiderProfileModel() } = {}) {
   const UserModel = createInMemoryUserModel();
-  const service = createAuthService({ UserModel });
+  const service = createAuthService({ UserModel, RiderProfileModel });
   const authenticate = createAuthenticate({ UserModel });
 
   const app = createApp({
@@ -119,7 +140,7 @@ function buildTestApp() {
     },
   });
 
-  return { app, UserModel, service };
+  return { app, UserModel, RiderProfileModel, service };
 }
 
 describe('Phase 2 – Authentication and Authorization', () => {
@@ -237,6 +258,64 @@ describe('Phase 2 – Authentication and Authorization', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.code).toBe('VALIDATION_ERROR');
       expect(Array.isArray(res.body.details)).toBe(true);
+    });
+
+    test('automatically creates a RiderProfile when registering a RIDER', async () => {
+      const { app, RiderProfileModel } = buildTestApp();
+
+      const res = await request(app).post('/api/auth/register').send({
+        name: 'Fleet Rider',
+        email: 'fleet-rider@example.com',
+        password: 'StrongPassword123!',
+        role: 'RIDER',
+      });
+
+      expect(res.status).toBe(201);
+      const profile = RiderProfileModel._store.get(res.body.data.user.id);
+      expect(profile).toMatchObject({
+        userId: res.body.data.user.id,
+        capacity: 2,
+        activeOrders: 0,
+        isAvailable: true,
+      });
+    });
+
+    test('does not create a RiderProfile for CUSTOMER or RESTAURANT registration', async () => {
+      const { app, RiderProfileModel } = buildTestApp();
+
+      await request(app).post('/api/auth/register').send({
+        name: 'Cust Only',
+        email: 'cust-only@example.com',
+        password: 'StrongPassword123!',
+        role: 'CUSTOMER',
+      });
+      await request(app).post('/api/auth/register').send({
+        name: 'Rest Only',
+        email: 'rest-only@example.com',
+        password: 'StrongPassword123!',
+        role: 'RESTAURANT',
+      });
+
+      expect(RiderProfileModel._store.size).toBe(0);
+    });
+
+    test('rolls back newly created RIDER user if RiderProfile creation fails', async () => {
+      const failingProfileModel = {
+        async findOneAndUpdate() {
+          throw new Error('profile write failed');
+        },
+      };
+      const { app, UserModel } = buildTestApp({ RiderProfileModel: failingProfileModel });
+
+      const res = await request(app).post('/api/auth/register').send({
+        name: 'Broken Rider',
+        email: 'broken-rider@example.com',
+        password: 'StrongPassword123!',
+        role: 'RIDER',
+      });
+
+      expect(res.status).toBe(500);
+      expect(UserModel._store.size).toBe(0);
     });
   });
 

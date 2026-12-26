@@ -39,6 +39,19 @@ describe('Environment configuration validation', () => {
     expect(config.JWT_EXPIRES_IN).toBe('1d');
     expect(config.GEMINI_API_KEY).toBe('');
     expect(config.ENABLE_EVAL_ENDPOINT).toBe(false);
+    expect(config.RUN_WORKERS_IN_PROCESS).toBe(true);
+    expect(config.CORS_ORIGIN).toBe('');
+  });
+
+  test('parses RUN_WORKERS_IN_PROCESS=false and CORS_ORIGIN list', () => {
+    const config = parseEnv({
+      ...validEnv,
+      RUN_WORKERS_IN_PROCESS: 'false',
+      CORS_ORIGIN: 'https://tomato-live.vercel.app,http://localhost:5173',
+    });
+
+    expect(config.RUN_WORKERS_IN_PROCESS).toBe(false);
+    expect(config.CORS_ORIGIN).toBe('https://tomato-live.vercel.app,http://localhost:5173');
   });
 
   test('parses ENABLE_EVAL_ENDPOINT=true as boolean true', () => {

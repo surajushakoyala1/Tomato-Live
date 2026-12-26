@@ -1,3 +1,7 @@
+# Free-tier single-service deployment (₹0/month budget):
+# - Backend API + all 3 background workers run inside one Render Free Docker web service.
+# - MongoDB Atlas (free M0) and Redis Cloud (free 30 MB, noeviction) are configured via env vars.
+# - Frontend is deployed separately to Vercel Hobby with VITE_API_BASE_URL set to this service URL.
 services:
   - type: web
     name: tomato-live-api
@@ -8,8 +12,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
+      - key: RUN_WORKERS_IN_PROCESS
+        value: 'true'
+      - key: CORS_ORIGIN
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: REDIS_URL
@@ -24,54 +30,3 @@ services:
         sync: false
       - key: ENABLE_EVAL_ENDPOINT
         value: 'false'
-
-  - type: worker
-    name: tomato-live-worker-dispatch
-    runtime: docker
-    plan: starter
-    dockerCommand: node src/workers/dispatch.worker.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: MONGODB_URI
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: WEBHOOK_SECRET
-        sync: false
-
-  - type: worker
-    name: tomato-live-worker-expiry
-    runtime: docker
-    plan: starter
-    dockerCommand: node src/workers/offerExpiry.worker.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: MONGODB_URI
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: WEBHOOK_SECRET
-        sync: false
-
-  - type: worker
-    name: tomato-live-worker-presence
-    runtime: docker
-    plan: starter
-    dockerCommand: node src/workers/riderPresence.worker.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: MONGODB_URI
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: WEBHOOK_SECRET
-        sync: false

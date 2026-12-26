@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { openApiSpec } from './config/openapi.js';
+import { logger } from './config/logger.js';
 import { requestId } from './middleware/requestId.js';
 import { httpLogger } from './middleware/httpLogger.js';
 import { notFound } from './middleware/notFound.js';
@@ -31,8 +32,55 @@ function conditionalParser(parser) {
   };
 }
 
+export function parseCorsOrigins(raw = '') {
+  return String(raw)
+    .split(',')
+    .map((entry) => entry.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+export function buildCorsOptions({ corsOrigin, nodeEnv } = {}) {
+  const rawOrigin = corsOrigin ?? process.env.CORS_ORIGIN ?? '';
+  const envName = nodeEnv ?? process.env.NODE_ENV ?? 'development';
+  const allowedOrigins = parseCorsOrigins(rawOrigin);
+
+  if (allowedOrigins.includes('*')) {
+    return { origin: true, credentials: true };
+  }
+
+  if (allowedOrigins.length > 0) {
+    const allowSet = new Set(allowedOrigins);
+    return {
+      origin(origin, callback) {
+        if (!origin) {
+          return callback(null, true);
+        }
+        const normalized = origin.trim().replace(/\/+$/, '');
+        return callback(null, allowSet.has(normalized));
+      },
+      credentials: true,
+    };
+  }
+
+  if (envName === 'production') {
+    logger.warn(
+      'CORS_ORIGIN is not configured in production; cross-origin browser requests will be blocked'
+    );
+    return {
+      origin(origin, callback) {
+        return callback(null, !origin);
+      },
+      credentials: true,
+    };
+  }
+
+  return { origin: true, credentials: true };
+}
+
 export function createApp({
   healthCheckers = {},
+  corsOrigin,
+  nodeEnv,
   authRouterOptions,
   orderRouterOptions,
   paymentRouterOptions,
@@ -46,12 +94,7 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(requestId);
   app.use(helmet());
-  app.use(
-    cors({
-      origin: true,
-      credentials: true,
-    })
-  );
+  app.use(cors(buildCorsOptions({ corsOrigin, nodeEnv })));
   app.use(httpLogger);
 
   // Preserve unconsumed raw request stream for HMAC-verified payment webhooks (Phase 4).

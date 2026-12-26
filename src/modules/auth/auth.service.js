@@ -3,6 +3,8 @@ import { getEnv } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ROLES } from './auth.constants.js';
 import { User } from './user.model.js';
+import { RiderProfile } from '../riders/riderProfile.model.js';
+import { DEFAULT_RIDER_CAPACITY } from '../dispatch/dispatch.constants.js';
 
 export function sanitizeUser(user) {
   if (!user) {
@@ -48,7 +50,11 @@ export function verifyAccessToken(token, options = {}) {
   }
 }
 
-export function createAuthService({ UserModel = User } = {}) {
+export function createAuthService({
+  UserModel = User,
+  RiderProfileModel = RiderProfile,
+  defaultRiderCapacity = DEFAULT_RIDER_CAPACITY,
+} = {}) {
   async function register({ name, email, password, role = ROLES.CUSTOMER }) {
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -78,6 +84,33 @@ export function createAuthService({ UserModel = User } = {}) {
         );
       }
       throw err;
+    }
+
+    // Ensure every newly registered RIDER has a durable RiderProfile for dispatch capacity tracking.
+    if (role === ROLES.RIDER && RiderProfileModel) {
+      const userId = user._id ?? user.id;
+      try {
+        await RiderProfileModel.findOneAndUpdate(
+          { userId },
+          {
+            $setOnInsert: {
+              userId,
+              capacity: defaultRiderCapacity,
+              activeOrders: 0,
+              isAvailable: true,
+            },
+          },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+      } catch (err) {
+        // Roll back orphaned RIDER user if profile creation fails.
+        if (typeof UserModel.findByIdAndDelete === 'function') {
+          await UserModel.findByIdAndDelete(userId).catch(() => {});
+        } else if (typeof UserModel.deleteOne === 'function') {
+          await UserModel.deleteOne({ _id: userId }).catch(() => {});
+        }
+        throw err;
+      }
     }
 
     const token = signAccessToken(user);
