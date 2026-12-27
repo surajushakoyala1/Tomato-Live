@@ -63,10 +63,11 @@ export function PaymentCheckoutPage() {
 
   const completeMutation = useMutation({
     mutationFn: ({ sessionId, outcome }) => paymentService.completeSession(sessionId, outcome),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       setSession(result.session);
       setSessionError(null);
-      queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+      await queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+      await orderQuery.refetch();
       queryClient.invalidateQueries({ queryKey: ['orders-history'] });
       if (result.paymentStatus === PAYMENT_STATUS.PAID) {
         toast.success(
@@ -78,13 +79,21 @@ export function PaymentCheckoutPage() {
         toast.error('Simulated payment failed. You can retry with a new payment session.');
       }
     },
-    onError: (err) => {
+    onError: async (err) => {
       const classified = classifyPaymentError(err);
       setSessionError(classified);
       toast.error(classified.message);
-      queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+      await queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+      orderQuery.refetch();
     },
   });
+
+  // Reset local session state if the user navigates directly between different order /pay routes.
+  useEffect(() => {
+    setSession(null);
+    setSessionError(null);
+    autoInitiatedRef.current = false;
+  }, [orderId]);
 
   // Automatically create/reuse a MOCK_GATEWAY session once for eligible unpaid orders.
   useEffect(() => {
@@ -189,15 +198,16 @@ export function PaymentCheckoutPage() {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-saffron-600" aria-hidden="true" />
         <div className="space-y-1">
           <p className="font-semibold text-ink-900">
-            MOCK_GATEWAY — Assessment Demo Only (No Real Money Charged)
+            Assessment Demo Only — No Real Money Charged.
           </p>
           <p className="leading-relaxed text-ink-600">
-            Simulated outcomes are signed server-side using the existing webhook secret (never
-            exposed to your browser) and verified through{' '}
+            Provider: <strong className="font-mono">MOCK_GATEWAY</strong>. Simulated outcomes are
+            signed server-side using the backend webhook secret (never exposed to your browser) and
+            verified through{' '}
             <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[11px] ring-1 ring-saffron-200">
               verifyWebhookSignature
             </code>{' '}
-            before updating payment status.
+            before updating order payment status.
           </p>
         </div>
       </div>
@@ -232,6 +242,12 @@ export function PaymentCheckoutPage() {
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-ink-500">Session ID</dt>
                   <dd className="truncate font-mono text-xs text-ink-700">{session.sessionId}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-ink-500">Session Status</dt>
+                  <dd className="rounded-lg bg-cream-100 px-2 py-0.5 font-mono text-xs font-semibold text-ink-800">
+                    {session.status}
+                  </dd>
                 </div>
                 {session.status === 'CREATED' ? (
                   <div className="flex items-center justify-between gap-2">
@@ -393,7 +409,7 @@ export function PaymentCheckoutPage() {
                   }
                   className="w-full"
                 >
-                  <CheckCircle2 className="h-4 w-4" /> Simulate Payment Success
+                  <CheckCircle2 className="h-4 w-4" /> Simulate Successful Payment
                 </Button>
                 <Button
                   size="lg"
@@ -410,7 +426,7 @@ export function PaymentCheckoutPage() {
                   }
                   className="w-full"
                 >
-                  <XCircle className="h-4 w-4" /> Simulate Payment Failure
+                  <XCircle className="h-4 w-4" /> Simulate Failed Payment
                 </Button>
               </div>
             ) : (

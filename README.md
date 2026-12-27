@@ -8,11 +8,12 @@ Full-stack real-time food delivery dispatch and tracking platform featuring a **
 
 Tomato Live implements the complete operational workflow of a food delivery dispatch engine:
 
-- Server-priced, idempotent order placement.
-- HMAC-SHA256 verified, transactional payment webhooks (**mock payment provider only; no real payment gateway is integrated**).
+- Public homepage (`/`) and unauthenticated guest restaurant/menu browsing (`/restaurants`, `/restaurants/:id`).
+- Server-priced, idempotent order placement with automatic redirect to checkout when payment is required.
+- HMAC-SHA256 verified, transactional payment webhooks and feature-flagged `MOCK_GATEWAY` assessment checkout (**simulation only — no real money is charged; no real payment gateway is integrated**).
 - High-frequency rider GPS ingestion via Redis GEO with an atomic Lua stale-timestamp guard and 60-second offline detection.
 - Concurrency-safe asynchronous dispatch powered by BullMQ, Redis distributed locks, MongoDB transactions, partial unique indexes, and automatic `READY`-order recovery.
-- Real-time Server-Sent Events (SSE) tracking over Redis Pub/Sub with approximate Haversine ETA.
+- Real-time Server-Sent Events (SSE) tracking over Redis Pub/Sub (with automatic subscriber reset and in-process `broadcastLocal` fallback), heartbeat watchdog, capped exponential-backoff reconnection, terminal-state stream close, and approximate Haversine ETA.
 - Evidence-grounded Gemini AI customer support with controlled backend tool calling and deterministic fallback.
 
 ---
@@ -49,12 +50,13 @@ Food delivery backends break under concurrency when naive designs permit:
 
 ## 4. Key Features by Role
 
-| Role           | Capabilities                                                                                                                                                                                                                                                                                                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Customer**   | Register/login, browse active restaurants & menus, manage cart (prices stripped before submit), place idempotent orders, view paginated order history (`GET /api/orders`), cancel `PLACED` orders, live SSE map tracking, and ask Gemini AI support.                                                                                     |
-| **Restaurant** | Auto-load owned restaurants (`GET /api/restaurants/mine`), monitor incoming orders (`GET /api/restaurants/:id/orders`) with status counts & 15s polling, accept `PAID` orders, mark orders `READY` (triggering async dispatch), and cancel eligible orders.                                                                              |
-| **Rider**      | Auto-provisioned `RiderProfile` capacity on registration, toggle live browser GPS sharing (5s pings to Redis GEO), poll `GET /api/riders/:id/offers`, accept/reject offers atomically (`409 OFFER_EXPIRED` on late accept), view assigned deliveries, and mark `PICKED_UP` / `DELIVERED`.                                                |
-| **Admin**      | Live infrastructure health (`/api/health`), platform-wide order history & lookup (`GET /api/orders`), status distribution chart from real fetched orders, order inspection/transitions, SSE tracking, and AI support diagnostics. _(Dedicated fleet/analytics endpoints are not yet exposed; placeholder pages remain clearly labeled.)_ |
+| Role           | Capabilities                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Guest**      | Visit the public homepage (`/`), search restaurants, browse active kitchens (`/restaurants`) and live menus (`/restaurants/:id`), and explore a cart freely without signing in. Authentication and the `CUSTOMER` role are required before checkout (`POST /api/orders`), payment, tracking, or dashboards (safe same-origin `?next=` redirect on `/login` and `/register`).                          |
+| **Customer**   | Register/login, browse active restaurants & menus, manage cart (prices stripped before submit), place idempotent orders (auto-redirected to `/orders/:id/pay` when payment is required), complete simulated `MOCK_GATEWAY` checkout when `ENABLE_MOCK_PAYMENT_DEMO=true`, view paginated order history (`GET /api/orders`), cancel `PLACED` orders, live SSE map tracking, and ask Gemini AI support. |
+| **Restaurant** | Auto-load owned restaurants (`GET /api/restaurants/mine`), monitor incoming orders (`GET /api/restaurants/:id/orders`) with status counts & 15s polling, accept `PAID` orders (`409 PAYMENT_REQUIRED` if unpaid), mark orders `READY` (triggering async dispatch), and cancel eligible orders.                                                                                                        |
+| **Rider**      | Auto-provisioned `RiderProfile` capacity on registration, toggle live browser GPS sharing (5s pings to Redis GEO), poll `GET /api/riders/:id/offers`, accept/reject offers atomically (`409 OFFER_EXPIRED` on late accept), view assigned deliveries, and mark `PICKED_UP` / `DELIVERED`.                                                                                                             |
+| **Admin**      | Live infrastructure health (`/api/health`), platform-wide order history & lookup (`GET /api/orders`), status distribution chart from real fetched orders, order inspection/transitions, SSE tracking, and AI support diagnostics. _(Dedicated fleet/analytics endpoints are not yet exposed; placeholder pages remain clearly labeled.)_                                                              |
 
 ---
 
@@ -121,7 +123,7 @@ Tomato-live/
       eval/         # Feature-flagged POST /api/eval/actors
       health/       # GET /api/health
       orders/       # Order, OrderEvent, IdempotencyRecord, state machine & listOrders
-      payments/     # Payment, WebhookEvent & HMAC-SHA256 verification
+      payments/     # Payment, PaymentSession, WebhookEvent & HMAC-SHA256 verification
       restaurants/  # Restaurant model, catalog, menu, mine & incoming orders feed
       riders/       # RiderProfile capacity model & Redis GEO atomic location service
       support/      # Gemini tool calling & deterministic delay classifier
@@ -137,12 +139,12 @@ Tomato-live/
       components/   # common, layout, orders, maps, charts, tracking, chatbot
       constants/    # roles, statuses, API base URL resolver
       context/      # AuthContext
-      hooks/        # useAuth, useSessionOrders
-      pages/        # auth, admin, customer, restaurant, rider, tracking, support, errors
+      hooks/        # useAuth, useOrderTracking, useSessionOrders
+      pages/        # public, auth, admin, customer, restaurant, rider, tracking, support, errors
       routes/       # ProtectedRoute (RBAC)
-      services/     # api, auth, health, order, restaurant, rider, support
-      utils/        # apiConfig, cart, orderHistory, restaurantOrders, riderOffers, storage
-    tests/          # Node built-in unit tests (18 tests)
+      services/     # api, auth, health, order, payment, restaurant, rider, support
+      utils/        # apiConfig, cart, orderHistory, paymentFlow, publicBrowse, restaurantOrders, riderOffers, storage, trackingState
+    tests/          # Node built-in unit tests (34 tests)
     vercel.json     # SPA rewrite fallback
   scripts/
     seed-restaurants.js   # Dev-only restaurant/menu seed (refuses production)
@@ -152,7 +154,7 @@ Tomato-live/
   docs/
     architecture.md
     database-schema.md
-  tests/            # 15 Jest + Supertest suites (136 tests)
+  tests/            # 15 Jest + Supertest suites (149 tests)
   Dockerfile
   Procfile
   render.yaml       # Single Render Free Docker web service blueprint
@@ -199,19 +201,20 @@ Never commit real secrets. Only variable names and safe placeholders are listed 
 
 ### Backend (`.env` / Render Dashboard)
 
-| Variable                 | Required | Default                 | Description                                                                                              |
-| ------------------------ | -------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| `PORT`                   | No       | `5000`                  | HTTP server port (`1–65535`).                                                                            |
-| `NODE_ENV`               | No       | `development`           | `development`, `test`, or `production`.                                                                  |
-| `MONGODB_URI`            | Yes      | —                       | MongoDB Atlas replica-set URI (`mongodb+srv://<user>:<password>@<host>/<db>`).                           |
-| `REDIS_URL`              | Yes      | —                       | Redis connection URL (`redis://` or `rediss://`).                                                        |
-| `JWT_SECRET`             | Yes      | —                       | Strong random signing secret (`>= 16` chars; 32+ bytes recommended).                                     |
-| `JWT_EXPIRES_IN`         | No       | `1d`                    | Access token TTL.                                                                                        |
-| `WEBHOOK_SECRET`         | Yes      | `<your-webhook-secret>` | HMAC-SHA256 webhook verification secret (`sync: false` on Render).                                       |
-| `GEMINI_API_KEY`         | No       | `""`                    | Google Gemini API key; deterministic fallback activates if absent or failing.                            |
-| `RUN_WORKERS_IN_PROCESS` | No       | `true`                  | Runs dispatch, offer-expiry, and rider-presence workers inside `src/server.js`.                          |
-| `CORS_ORIGIN`            | No       | `""`                    | Comma-separated allowed browser origins (blocks cross-origin browser requests if empty in production).   |
-| `ENABLE_EVAL_ENDPOINT`   | No       | `false`                 | Feature flag for `POST /api/eval/actors`. **Must remain `false` outside the authorized grading window.** |
+| Variable                   | Required | Default                 | Description                                                                                                                   |
+| -------------------------- | -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                     | No       | `5000`                  | HTTP server port (`1–65535`).                                                                                                 |
+| `NODE_ENV`                 | No       | `development`           | `development`, `test`, or `production`.                                                                                       |
+| `MONGODB_URI`              | Yes      | —                       | MongoDB Atlas replica-set URI (`mongodb+srv://<user>:<password>@<host>/<db>`).                                                |
+| `REDIS_URL`                | Yes      | —                       | Redis connection URL (`redis://` or `rediss://`).                                                                             |
+| `JWT_SECRET`               | Yes      | —                       | Strong random signing secret (`>= 16` chars; 32+ bytes recommended).                                                          |
+| `JWT_EXPIRES_IN`           | No       | `1d`                    | Access token TTL.                                                                                                             |
+| `WEBHOOK_SECRET`           | Yes      | `<your-webhook-secret>` | HMAC-SHA256 webhook verification secret (`sync: false` on Render).                                                            |
+| `GEMINI_API_KEY`           | No       | `""`                    | Google Gemini API key; deterministic fallback activates if absent or failing.                                                 |
+| `RUN_WORKERS_IN_PROCESS`   | No       | `true`                  | Runs dispatch, offer-expiry, and rider-presence workers inside `src/server.js`.                                               |
+| `CORS_ORIGIN`              | No       | `""`                    | Comma-separated allowed browser origins (blocks cross-origin browser requests if empty in production).                        |
+| `ENABLE_EVAL_ENDPOINT`     | No       | `false`                 | Feature flag for `POST /api/eval/actors`. **Must remain `false` outside the authorized grading window.**                      |
+| `ENABLE_MOCK_PAYMENT_DEMO` | No       | `false`                 | Feature flag for `/api/payments/sessions*` mock checkout (**assessment simulation only; disabled by default in production**). |
 
 ### Frontend (`frontend/.env` / Vercel Dashboard)
 
@@ -225,28 +228,31 @@ Never commit real secrets. Only variable names and safe placeholders are listed 
 
 Interactive documentation is served at **`/docs`** (raw OpenAPI `3.0.3` spec at **`/docs.json`**).
 
-| Group       | Method | Path                                     | Auth / Guard                   | Summary                                                                                                            |
-| ----------- | ------ | ---------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Health      | `GET`  | `/api/health`                            | Public                         | App, MongoDB, and Redis health statuses + latencies                                                                |
-| Auth        | `POST` | `/api/auth/register`                     | Public                         | Register `CUSTOMER`, `RESTAURANT`, or `RIDER` (auto-creates `RiderProfile`)                                        |
-| Auth        | `POST` | `/api/auth/login`                        | Public                         | Issue JWT access token                                                                                             |
-| Auth        | `GET`  | `/api/auth/me`                           | Bearer JWT                     | Current authenticated user profile (no password hash)                                                              |
-| Restaurants | `GET`  | `/api/restaurants`                       | Public                         | Paginated active restaurant catalog with search (hides `ownerId`)                                                  |
-| Restaurants | `GET`  | `/api/restaurants/mine`                  | `RESTAURANT` / `ADMIN`         | Restaurants owned by caller (or all for `ADMIN`)                                                                   |
-| Restaurants | `GET`  | `/api/restaurants/:id/menu`              | Public                         | Menu items for an active restaurant (`availableOnly` optional)                                                     |
-| Restaurants | `GET`  | `/api/restaurants/:id/orders`            | Owning `RESTAURANT` / `ADMIN`  | Paginated incoming orders, status counts, minimal customer name only                                               |
-| Orders      | `GET`  | `/api/orders`                            | Bearer JWT (role-scoped)       | Paginated newest-first order history (`page`, `limit <= 50`, `status`); spoofed ownership query params are ignored |
-| Orders      | `POST` | `/api/orders`                            | `CUSTOMER` + `Idempotency-Key` | Server-priced idempotent order creation                                                                            |
-| Orders      | `GET`  | `/api/orders/:id`                        | Participant / `ADMIN`          | Single order JSON (`id`, `status`, `total`, ...)                                                                   |
-| Orders      | `POST` | `/api/orders/:id/status`                 | Role + ownership               | Legal lifecycle transitions & cancellations; `READY` enqueues dispatch                                             |
-| Tracking    | `GET`  | `/api/orders/:id/track`                  | Owning `CUSTOMER` / `ADMIN`    | SSE live tracking stream (`order.status`, `rider.assigned`, `rider.location`, `delivery.eta`)                      |
-| Payments    | `POST` | `/api/payments/webhook`                  | `X-Signature` HMAC-SHA256      | Raw-body verified, transactional, idempotent mock payment webhook                                                  |
-| Riders      | `POST` | `/api/riders/:id/location`               | `RIDER` (self only)            | Atomic Lua Redis GEO GPS update                                                                                    |
-| Riders      | `GET`  | `/api/riders/:id/offers`                 | `RIDER` (self only)            | Exact contract: `{ "offers": [{ "offer_id": "...", "order_id": "..." }] }`                                         |
-| Riders      | `POST` | `/api/riders/:id/offers/:offerId/accept` | `RIDER` (self only)            | Atomic offer acceptance & capacity reservation (`409 OFFER_EXPIRED` if late)                                       |
-| Riders      | `POST` | `/api/riders/:id/offers/:offerId/reject` | `RIDER` (self only)            | Rejects offer & re-enqueues dispatch for next eligible rider                                                       |
-| Support     | `POST` | `/api/support/ask`                       | Owning `CUSTOMER` / `ADMIN`    | Grounded Gemini AI support with backend tool calling                                                               |
-| Evaluation  | `POST` | `/api/eval/actors`                       | `ENABLE_EVAL_ENDPOINT=true`    | Provisions evaluation actors; returns `404` when disabled                                                          |
+| Group       | Method | Path                                         | Auth / Guard                                    | Summary                                                                                                            |
+| ----------- | ------ | -------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Health      | `GET`  | `/api/health`                                | Public                                          | App, MongoDB, and Redis health statuses + latencies                                                                |
+| Auth        | `POST` | `/api/auth/register`                         | Public                                          | Register `CUSTOMER`, `RESTAURANT`, or `RIDER` (auto-creates `RiderProfile`)                                        |
+| Auth        | `POST` | `/api/auth/login`                            | Public                                          | Issue JWT access token                                                                                             |
+| Auth        | `GET`  | `/api/auth/me`                               | Bearer JWT                                      | Current authenticated user profile (no password hash)                                                              |
+| Restaurants | `GET`  | `/api/restaurants`                           | Public                                          | Paginated active restaurant catalog with search (hides `ownerId`)                                                  |
+| Restaurants | `GET`  | `/api/restaurants/mine`                      | `RESTAURANT` / `ADMIN`                          | Restaurants owned by caller (or all for `ADMIN`)                                                                   |
+| Restaurants | `GET`  | `/api/restaurants/:id/menu`                  | Public                                          | Menu items for an active restaurant (`availableOnly` optional)                                                     |
+| Restaurants | `GET`  | `/api/restaurants/:id/orders`                | Owning `RESTAURANT` / `ADMIN`                   | Paginated incoming orders, status counts, minimal customer name only                                               |
+| Orders      | `GET`  | `/api/orders`                                | Bearer JWT (role-scoped)                        | Paginated newest-first order history (`page`, `limit <= 50`, `status`); spoofed ownership query params are ignored |
+| Orders      | `POST` | `/api/orders`                                | `CUSTOMER` + `Idempotency-Key`                  | Server-priced idempotent order creation                                                                            |
+| Orders      | `GET`  | `/api/orders/:id`                            | Participant / `ADMIN`                           | Single order JSON (`id`, `status`, `total`, ...)                                                                   |
+| Orders      | `POST` | `/api/orders/:id/status`                     | Role + ownership                                | Legal lifecycle transitions & cancellations; `READY` enqueues dispatch                                             |
+| Tracking    | `GET`  | `/api/orders/:id/track`                      | Owning `CUSTOMER` / `ADMIN`                     | SSE live tracking stream (`order.status`, `rider.assigned`, `rider.location`, `delivery.eta`)                      |
+| Payments    | `POST` | `/api/payments/webhook`                      | `X-Signature` HMAC-SHA256                       | Raw-body verified, transactional, idempotent mock payment webhook                                                  |
+| Payments    | `POST` | `/api/payments/sessions`                     | `ENABLE_MOCK_PAYMENT_DEMO=true` + `CUSTOMER`    | Creates 15-min server-priced `MOCK_GATEWAY` `PaymentSession` (`404` when flag is `false`)                          |
+| Payments    | `GET`  | `/api/payments/sessions/:sessionId`          | `ENABLE_MOCK_PAYMENT_DEMO=true` + owner/`ADMIN` | Returns session status, amount, and expiry (`404` when flag is `false`)                                            |
+| Payments    | `POST` | `/api/payments/sessions/:sessionId/complete` | `ENABLE_MOCK_PAYMENT_DEMO=true` + `CUSTOMER`    | Simulates `succeeded`/`failed` through the signed HMAC webhook pipeline (`404` when flag is `false`)               |
+| Riders      | `POST` | `/api/riders/:id/location`                   | `RIDER` (self only)                             | Atomic Lua Redis GEO GPS update                                                                                    |
+| Riders      | `GET`  | `/api/riders/:id/offers`                     | `RIDER` (self only)                             | Exact contract: `{ "offers": [{ "offer_id": "...", "order_id": "..." }] }`                                         |
+| Riders      | `POST` | `/api/riders/:id/offers/:offerId/accept`     | `RIDER` (self only)                             | Atomic offer acceptance & capacity reservation (`409 OFFER_EXPIRED` if late)                                       |
+| Riders      | `POST` | `/api/riders/:id/offers/:offerId/reject`     | `RIDER` (self only)                             | Rejects offer & re-enqueues dispatch for next eligible rider                                                       |
+| Support     | `POST` | `/api/support/ask`                           | Owning `CUSTOMER` / `ADMIN`                     | Grounded Gemini AI support with backend tool calling                                                               |
+| Evaluation  | `POST` | `/api/eval/actors`                           | `ENABLE_EVAL_ENDPOINT=true`                     | Provisions evaluation actors; returns `404` when disabled                                                          |
 
 All error responses share one consistent structure:
 
@@ -310,14 +316,16 @@ Every `POST /api/riders/:id/location` call executes a single atomic Lua script (
 
 ---
 
-## 14. SSE Live Tracking & Reconnect
+## 14. SSE Live Tracking, Reconnect & Redis Fallback
 
-`GET /api/orders/:id/track` opens a `text/event-stream` connection backed by Redis Pub/Sub (`PSUBSCRIBE tracking:order:*`).
+`GET /api/orders/:id/track` opens a `text/event-stream; charset=utf-8` connection backed by Redis Pub/Sub (`PSUBSCRIBE tracking:order:*`).
 
-- Ownership is verified **before** opening SSE headers.
-- The frontend uses **fetch-based SSE streaming** with an `Authorization: Bearer <JWT>` header (never putting JWTs in URL query strings).
-- Events: `order.status`, `rider.assigned`, `rider.location`, `delivery.eta`.
-- Sends `retry: 3000`, `id:` fields, 15s `: heartbeat` comments, and an initial state snapshot on connect/reconnect. On reconnect with `Last-Event-ID`, the server acknowledges the header and pushes a fresh current snapshot rather than replaying historical events.
+- **Authentication & authorization:** Ownership (`CUSTOMER` owner or `ADMIN`) is verified **before** opening SSE headers. Missing, invalid, or expired JWTs are rejected immediately (e.g., `401 TOKEN_EXPIRED`) before streaming begins.
+- **Fetch-based streaming:** The frontend uses `fetch()` with an `Authorization: Bearer <JWT>` header (never putting long-lived JWTs in URL query strings).
+- **Proxy-safe headers & sockets:** Sets `Cache-Control: no-cache, no-transform`, `Connection: keep-alive`, and `X-Accel-Buffering: no`, disables idle socket timeout (`setTimeout(0)`), and enables TCP keep-alive (`15s`) and `setNoDelay(true)`.
+- **Events & terminal close:** Emits `order.status`, `rider.assigned`, `rider.location` (with `isOnline`), and `delivery.eta`. Streams close cleanly once an order reaches `DELIVERED` or `CANCELLED` (both after initial snapshot and on live transition), and the frontend stops reconnecting.
+- **Heartbeat & reconnection:** Server sends `retry: 3000`, `id:` fields, `15s` `: heartbeat <ts>` comments, and an initial state snapshot on connect/reconnect. The frontend hook (`useOrderTracking`) runs a `45s` heartbeat watchdog, reconnects with capped exponential backoff (`1.5s → 15s`, max `8` attempts) sending `Last-Event-ID`, ignores out-of-order GPS frames, stops on permanent `401`/`403`/`404` errors, cancels readers/timers on unmount, and displays honest `Connecting` / `Live` / `Reconnecting` / `Disconnected` states. On reconnect with `Last-Event-ID`, the server pushes a fresh current snapshot rather than replaying historical events.
+- **Redis Pub/Sub resilience & fallback:** The Redis subscriber resets automatically on `end`/`close` so subsequent connections re-subscribe cleanly. If publishing fails or the Redis subscriber is unavailable, `trackingGateway.publishEvent()` falls back to in-process `broadcastLocal()` so single-instance subscribers keep receiving updates without failing order/dispatch/location mutations.
 - **ETA:** Haversine distance × `1.35` road-circuity factor ÷ clamped speed (fallback `22 km/h`). Responses explicitly mark `"approximate": true` and `"method": "haversine_approximation"`.
 
 ```bash
@@ -328,13 +336,14 @@ curl -N http://localhost:5000/api/orders/<ORDER_ID>/track \
 
 ---
 
-## 15. Payment Webhook Verification & Development Simulator
+## 15. Payment Webhook Verification, Mock Checkout & Development Simulator
 
-**No real payment gateway (e.g., Razorpay/Stripe) is integrated.** Orders are marked `PAID` strictly through the HMAC-verified webhook endpoint (`provider: "MOCK_GATEWAY"`).
+> **Assessment Disclosure:** Tomato Live uses a **mock payment simulation (`MOCK_GATEWAY`) only — no real money is charged** and no real payment gateway (e.g., Razorpay, Stripe, PayPal) is integrated. Orders are marked `PAID` strictly through the HMAC-verified webhook endpoint. Production mock checkout (`/api/payments/sessions*`) is **disabled by default (`ENABLE_MOCK_PAYMENT_DEMO=false`)** and returns `404` when disabled.
 
 - Global JSON parsers bypass `/api/payments/webhook`; the route uses `express.raw({ type: '*/*', limit: '1mb' })`.
 - Verifies `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(WEBHOOK_SECRET, "<t>.<raw body>")>` with `crypto.timingSafeEqual` and a **300-second** timestamp tolerance **before** parsing JSON.
 - Validates event type (`payment.succeeded` / `payment.failed`), order existence, exact minor-unit amount match, and unique `providerEventId`. Processes inside a MongoDB transaction; late `payment.failed` events never downgrade a `PAID` order.
+- **Feature-flagged `MOCK_GATEWAY` checkout UI (`/orders/:id/pay`):** When `ENABLE_MOCK_PAYMENT_DEMO=true` (local/staging demos only), newly placed unpaid orders redirect from `RestaurantMenuPage` and `CreateOrderPage` to `/orders/:id/pay`, where the customer can view the server-derived amount, `Session Status`, expiry (`15 min`), and disclaimer (`"Assessment Demo Only — No Real Money Charged."`), then trigger `Simulate Successful Payment` or `Simulate Failed Payment`. Completion invokes the signed webhook verification pipeline server-side and refetches order state directly from the backend — the frontend can never directly mark an order `PAID`. Failed payments remain unpaid and blocked from restaurant acceptance (`409 PAYMENT_REQUIRED`).
 
 ### Development-Only Payment Simulator
 
@@ -380,16 +389,17 @@ npm run lint
 npm run build
 ```
 
-Verified local results at latest audit (`9f205d4`):
+Verified local automated results (Stage 4 polish on top of baseline commit `9cb01cf`):
 
-| Check                                               | Result                                        |
-| --------------------------------------------------- | --------------------------------------------- |
-| Backend Jest (`npm test`)                           | **15/15 suites passed, 136/136 tests passed** |
-| Backend ESLint (`src tests scripts`)                | **PASS (0 errors, 0 warnings)**               |
-| Backend Prettier (`src tests scripts package.json`) | **PASS**                                      |
-| Frontend unit tests (`node --test tests/*.test.js`) | **18/18 passed**                              |
-| Frontend ESLint (`eslint .`)                        | **PASS (0 errors, 0 warnings)**               |
-| Frontend production build (`vite build`)            | **PASS (2215 modules, 0 chunk warnings)**     |
+| Check                                              | Scope                 | Result                                                                                                                    |
+| -------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Backend Jest (`npm test`)                          | Automated (in-memory) | **15/15 suites passed, 149/149 tests passed**                                                                             |
+| Backend ESLint (`npx eslint src tests scripts`)    | Static check          | **PASS (0 errors, 0 warnings)**                                                                                           |
+| Backend Prettier (modified backend tracking files) | Formatting            | **PASS**                                                                                                                  |
+| Frontend unit tests (`npm --prefix frontend test`) | Automated (Node test) | **34/34 passed**                                                                                                          |
+| Frontend ESLint (`npm --prefix frontend run lint`) | Static check          | **PASS (0 errors, 0 warnings)**                                                                                           |
+| Frontend production build (`vite build`)           | Production bundle     | **PASS (2224 modules transformed)**                                                                                       |
+| Isolated full-lifecycle E2E script                 | In-memory HTTP + SSE  | **PASS** (`PLACED → FAILED → PAID → ACCEPTED → READY → offer → accept → PICKED_UP → live GPS → DELIVERED`, 10 SSE frames) |
 
 **In-memory stress simulator (`npm run simulate:stress` — 100 riders, 300 orders, 4 workers, 120s simulated window):**
 
@@ -398,9 +408,9 @@ Verified local results at latest audit (`9f205d4`):
 - Failed jobs: **`0`**
 - Double assignments: **`0`**
 - Capacity violations: **`0`** (`153` over-capacity attempts blocked, `maxRiderLoadObserved: 2`)
-- Dispatch latency (`ms`): `p50: 13.82`, `p95: 41.24`, `p99: 70.37`, `max: 128.11` _(run concurrently with Jest; earlier idle run: `p50: 15.61`, `p95: 28.77`, `p99: 44.27`, `max: 60.48`)_
+- Dispatch latency (`ms`): `p50: 13.82`, `p95: 41.24`, `p99: 70.37`, `max: 128.11` _(earlier baseline run concurrently with Jest; idle run: `p50: 15.61`, `p95: 28.77`, `p99: 44.27`, `max: 60.48`)_
 
-> Live authenticated end-to-end integration tests (e.g., authenticated `GET /api/riders/:id/offers`, live GPS writes, and live SSE streams against Render) were **not** executed during the read-only production audit. Automated Jest suites run against deterministic in-memory adapters.
+> **Automated vs. Live Production Verification:** All results above are **local automated checks** or **isolated in-memory tests/simulations** (and local read-only Vite preview QA for the public homepage). They are **not** claims of live production payment, GPS, SSE, or load-test verification on Render/Atlas/Redis Cloud. Live authenticated end-to-end mutations (payments, GPS pings, dispatch offers, and SSE streams) were **not** executed against production, and `ENABLE_MOCK_PAYMENT_DEMO` remains `false` in production.
 
 ---
 
@@ -465,24 +475,25 @@ No hardcoded production credentials are committed or published in this repositor
 
 ## 21. Feature Status Matrix
 
-| Feature                                                                      | Status              | Notes                                                                                                                                                                 |
-| ---------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JWT Auth, bcrypt & RBAC (`CUSTOMER/RESTAURANT/RIDER/ADMIN`)                  | **Implemented**     | Verified by Jest (`tests/auth.test.js`); live `/api/auth/me` returns `401` when unauthenticated.                                                                      |
-| Server-priced idempotent orders (`POST /api/orders`)                         | **Implemented**     | SHA-256 payload hash, replay header, concurrent duplicate safety (`tests/orders.test.js`).                                                                            |
-| Role-scoped order history (`GET /api/orders`)                                | **Implemented**     | Query-spoofing protection, pagination (`limit <= 50`), status filter (`tests/orders.test.js`).                                                                        |
-| Restaurant catalog, menu & incoming-orders feed                              | **Implemented**     | Public active catalog + owner-only `GET /api/restaurants/:id/orders` (`tests/restaurants.test.js`).                                                                   |
-| Order state machine & cancellations                                          | **Implemented**     | `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`; payment gate before accept.                                                                                  |
-| Atomic Redis GEO GPS updates & 60s offline detection                         | **Implemented**     | `UPDATE_LOCATION_IF_NEWER_LUA` + `riderPresence.worker.js` (`tests/riders.test.js`).                                                                                  |
-| BullMQ async dispatch, 30s expiry & `READY` recovery                         | **Implemented**     | Distributed locks, MongoDB transactions, partial unique indexes (`tests/dispatch.test.js`).                                                                           |
-| Exact assessment hooks (`eval/actors`, `riders/:id/offers`)                  | **Implemented**     | Verified by unit/integration tests; `ENABLE_EVAL_ENDPOINT` stays `false` outside grading.                                                                             |
-| HMAC-SHA256 payment webhook verification                                     | **Implemented**     | Raw-body verification + replay protection (`tests/payments.test.js`).                                                                                                 |
-| SSE live tracking & Haversine ETA                                            | **Partial**         | Snapshot + live Redis Pub/Sub events work; historical replay by `Last-Event-ID` is not implemented.                                                                   |
-| Gemini AI support & deterministic fallback                                   | **Partial**         | Tool calling, prompt-injection guards & fallback pass mocked tests; live Gemini call was not re-probed in the read-only audit.                                        |
-| Admin dashboard                                                              | **Partial**         | Live health & order management implemented; `AdminRestaurantsPage`, `AdminRidersPage`, and `AdminAnalyticsPage` are placeholders pending dedicated backend endpoints. |
-| Live infrastructure 100-rider / 300-order load test                          | **Partial**         | Verified via in-memory simulator (`npm run simulate:stress`); **not** executed against live Atlas/Redis/Render.                                                       |
-| Real payment gateway (Razorpay / Stripe) checkout                            | **Not Implemented** | Only mock webhook ingestion (`MOCK_GATEWAY`) and loopback dev simulator exist.                                                                                        |
-| Dedicated admin fleet/metrics APIs (`GET /api/riders`, `/api/admin/metrics`) | **Not Implemented** | Placeholder UI views remain honestly labeled.                                                                                                                         |
-| Road-network routing ETA (OSRM / Google Routes)                              | **Not Implemented** | Pluggable ETA interface uses Haversine × `1.35` approximation.                                                                                                        |
+| Feature                                                                      | Status              | Notes                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public homepage (`/`) & guest restaurant/menu browsing                       | **Implemented**     | Unauthenticated discovery & cart exploration; auth/role gated before order placement (`frontend/tests/publicBrowse.test.js`).                                                                                                             |
+| JWT Auth, bcrypt & RBAC (`CUSTOMER/RESTAURANT/RIDER/ADMIN`)                  | **Implemented**     | Verified by Jest (`tests/auth.test.js`); live `/api/auth/me` returns `401` when unauthenticated.                                                                                                                                          |
+| Server-priced idempotent orders (`POST /api/orders`)                         | **Implemented**     | SHA-256 payload hash, replay header, concurrent duplicate safety (`tests/orders.test.js`).                                                                                                                                                |
+| Role-scoped order history (`GET /api/orders`)                                | **Implemented**     | Query-spoofing protection, pagination (`limit <= 50`), status filter (`tests/orders.test.js`).                                                                                                                                            |
+| Restaurant catalog, menu & incoming-orders feed                              | **Implemented**     | Public active catalog + owner-only `GET /api/restaurants/:id/orders` (`tests/restaurants.test.js`).                                                                                                                                       |
+| Order state machine & cancellations                                          | **Implemented**     | `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`; payment gate before accept.                                                                                                                                                      |
+| Atomic Redis GEO GPS updates & 60s offline detection                         | **Implemented**     | `UPDATE_LOCATION_IF_NEWER_LUA` + `riderPresence.worker.js` (`tests/riders.test.js`).                                                                                                                                                      |
+| BullMQ async dispatch, 30s expiry & `READY` recovery                         | **Implemented**     | Distributed locks, MongoDB transactions, partial unique indexes (`tests/dispatch.test.js`).                                                                                                                                               |
+| Exact assessment hooks (`eval/actors`, `riders/:id/offers`)                  | **Implemented**     | Verified by unit/integration tests; `ENABLE_EVAL_ENDPOINT` stays `false` outside grading.                                                                                                                                                 |
+| HMAC-SHA256 payment webhook & `MOCK_GATEWAY` checkout simulation             | **Implemented**     | Raw-body verification + replay protection (`tests/payments.test.js`); demo checkout gated by `ENABLE_MOCK_PAYMENT_DEMO=false` (no real money charged).                                                                                    |
+| SSE live tracking, heartbeat, reconnect & Redis fallback                     | **Partial**         | Auth pre-check, `45s` watchdog, capped backoff reconnect, terminal close, and `broadcastLocal` fallback work (`tests/tracking.test.js`, `frontend/tests/trackingState.test.js`); historical replay by `Last-Event-ID` is not implemented. |
+| Gemini AI support & deterministic fallback                                   | **Partial**         | Tool calling, prompt-injection guards & fallback pass mocked tests; live Gemini call was not re-probed in the read-only audit.                                                                                                            |
+| Admin dashboard                                                              | **Partial**         | Live health & order management implemented; `AdminRestaurantsPage`, `AdminRidersPage`, and `AdminAnalyticsPage` are placeholders pending dedicated backend endpoints.                                                                     |
+| Live infrastructure 100-rider / 300-order load test                          | **Partial**         | Verified via in-memory simulator (`npm run simulate:stress`); **not** executed against live Atlas/Redis/Render.                                                                                                                           |
+| Real payment gateway (Razorpay / Stripe) checkout                            | **Not Implemented** | Only mock webhook ingestion (`MOCK_GATEWAY`) and loopback dev simulator exist.                                                                                                                                                            |
+| Dedicated admin fleet/metrics APIs (`GET /api/riders`, `/api/admin/metrics`) | **Not Implemented** | Placeholder UI views remain honestly labeled.                                                                                                                                                                                             |
+| Road-network routing ETA (OSRM / Google Routes)                              | **Not Implemented** | Pluggable ETA interface uses Haversine × `1.35` approximation.                                                                                                                                                                            |
 
 ---
 
@@ -504,7 +515,7 @@ No hardcoded production credentials are committed or published in this repositor
 ### Development AI Assistance
 
 - An AI coding assistant was used during development to help scaffold modules, review architecture and security invariants, draft automated tests, diagnose deployment issues, and maintain documentation.
-- Every generated change was reviewed against the codebase contracts and verified through local Prettier, ESLint, Jest (`15/15` suites, `136/136` tests), frontend tests (`18/18`), and Vite production builds (`2215` modules).
+- Every generated change was reviewed against the codebase contracts and verified through local Prettier (on modified backend files), ESLint, Jest (`15/15` suites, `149/149` tests), frontend tests (`34/34`), and Vite production builds (`2224` modules).
 - Live Gemini API usage statistics, token counts, and production latency metrics are **not** fabricated or claimed here.
 
 ---

@@ -1,13 +1,17 @@
 import crypto from 'node:crypto';
 import { createRedisClient, getRedisClient } from '../config/redis.js';
 import { logger } from '../config/logger.js';
+import { ORDER_STATUS } from '../modules/orders/order.constants.js';
 import {
   SSE_HEARTBEAT_INTERVAL_MS,
   SSE_RETRY_MS,
   TRACKING_CHANNEL_PATTERN,
   TRACKING_CHANNEL_PREFIX,
+  TRACKING_EVENTS,
   getTrackingChannel,
 } from '../modules/tracking/tracking.constants.js';
+
+const TERMINAL_ORDER_STATUSES = new Set([ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED]);
 
 export function formatSseEvent({ id, event, data }) {
   const lines = [];
@@ -34,6 +38,7 @@ export function createTrackingGateway({
   const rooms = new Map();
   let subscriberClient = null;
   let subscribePromise = null;
+  let subscriberReady = false;
 
   function broadcastLocal(orderId, message) {
     const key = String(orderId);
@@ -43,6 +48,9 @@ export function createTrackingGateway({
     }
 
     const frame = formatSseEvent(message);
+    const isTerminalStatus =
+      message?.event === TRACKING_EVENTS.ORDER_STATUS &&
+      TERMINAL_ORDER_STATUSES.has(message?.data?.status);
     let delivered = 0;
 
     for (const client of [...room]) {
@@ -53,6 +61,10 @@ export function createTrackingGateway({
       try {
         client.write(frame);
         delivered += 1;
+        // Cleanly end streams once an order reaches a terminal state (DELIVERED/CANCELLED).
+        if (isTerminalStatus) {
+          client.cleanup();
+        }
       } catch (err) {
         logger.warn({ err, orderId: key }, 'Failed writing SSE event; cleaning up client');
         client.cleanup();
@@ -63,7 +75,7 @@ export function createTrackingGateway({
   }
 
   async function ensureRedisSubscriber() {
-    if (subscriberClient) {
+    if (subscriberClient && subscriberReady) {
       return subscriberClient;
     }
     if (subscribePromise) {
@@ -72,6 +84,14 @@ export function createTrackingGateway({
 
     subscribePromise = (async () => {
       const client = createSubscriberClient();
+      const resetSubscriber = () => {
+        if (subscriberClient === client) {
+          subscriberClient = null;
+          subscriberReady = false;
+          subscribePromise = null;
+        }
+      };
+
       client.on('pmessage', (_pattern, channel, rawMessage) => {
         if (!channel.startsWith(TRACKING_CHANNEL_PREFIX)) {
           return;
@@ -85,9 +105,19 @@ export function createTrackingGateway({
         }
       });
 
+      client.on('end', () => {
+        logger.warn('Tracking Redis subscriber ended; will re-subscribe on next connection');
+        resetSubscriber();
+      });
+      client.on('close', resetSubscriber);
+      client.on('error', (err) => {
+        logger.warn({ err }, 'Tracking Redis subscriber error');
+      });
+
       await client.connect();
       await client.psubscribe(TRACKING_CHANNEL_PATTERN);
       subscriberClient = client;
+      subscriberReady = true;
       logger.info({ pattern: TRACKING_CHANNEL_PATTERN }, 'Tracking Redis subscriber ready');
       return client;
     })();
@@ -96,6 +126,7 @@ export function createTrackingGateway({
       return await subscribePromise;
     } catch (err) {
       subscribePromise = null;
+      subscriberReady = false;
       throw err;
     }
   }
@@ -111,12 +142,19 @@ export function createTrackingGateway({
       },
     };
 
+    let deliveredViaRedis = false;
     try {
       const publisher = getPublisherClient();
       await publisher.publish(getTrackingChannel(String(orderId)), JSON.stringify(envelope));
+      deliveredViaRedis = subscriberReady;
     } catch (err) {
       // Never fail core order/dispatch/location mutations if tracking broadcast fails.
       logger.warn({ err, orderId: String(orderId), event }, 'Failed to publish tracking event');
+    }
+
+    // Fallback to in-process broadcast if Redis Pub/Sub publish failed or subscriber is down.
+    if (!deliveredViaRedis) {
+      broadcastLocal(String(orderId), envelope);
     }
 
     return envelope;
@@ -166,7 +204,12 @@ export function createTrackingGateway({
 
     rooms.get(key).add(client);
 
-    // Standard SSE headers (prevent proxy buffering & caching).
+    // Disable idle socket timeouts and Nagle buffering for long-lived SSE connections.
+    req.socket?.setTimeout?.(0);
+    res.socket?.setKeepAlive?.(true, 15_000);
+    res.socket?.setNoDelay?.(true);
+
+    // Standard SSE headers (prevent proxy buffering, caching, and compression transforms).
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -213,6 +256,7 @@ export function createTrackingGateway({
     if (subscriberClient) {
       const client = subscriberClient;
       subscriberClient = null;
+      subscriberReady = false;
       subscribePromise = null;
       await client.punsubscribe(TRACKING_CHANNEL_PATTERN).catch(() => {});
       await client.quit().catch(() => client.disconnect());

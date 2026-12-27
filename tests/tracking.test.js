@@ -95,8 +95,22 @@ function openSseStream(port, path, headers = {}) {
           req,
           res,
           raw: '',
+          ended: false,
+          endWaiters: [],
           waiters: [],
           getEvents: () => parseSseFrames(state.raw),
+          waitForEnd(timeoutMs = 2000) {
+            if (state.ended || res.readableEnded) {
+              return Promise.resolve();
+            }
+            return new Promise((resEnd, rejEnd) => {
+              const timer = setTimeout(
+                () => rejEnd(new Error('Timed out waiting for SSE stream end')),
+                timeoutMs
+              );
+              state.endWaiters.push({ resolve: resEnd, timer });
+            });
+          },
           waitForEvent(eventName, timeoutMs = 2000) {
             const existing = parseSseFrames(state.raw).find((e) => e.event === eventName);
             if (existing) {
@@ -129,6 +143,15 @@ function openSseStream(port, path, headers = {}) {
           });
         });
 
+        res.on('end', () => {
+          state.ended = true;
+          for (const waiter of state.endWaiters) {
+            clearTimeout(waiter.timer);
+            waiter.resolve();
+          }
+          state.endWaiters = [];
+        });
+
         resolve(state);
       }
     );
@@ -142,7 +165,11 @@ function openSseStream(port, path, headers = {}) {
   });
 }
 
-async function createTrackingTestHarness() {
+async function createTrackingTestHarness({
+  heartbeatIntervalMs = 60_000,
+  failSubscriber = false,
+  failPublisher = false,
+} = {}) {
   const users = new Map();
   const orders = new Map();
   const riderLocations = new Map();
@@ -186,9 +213,24 @@ async function createTrackingTestHarness() {
   });
 
   const gateway = createTrackingGateway({
-    getPublisherClient: () => pubsub.publisher,
-    createSubscriberClient: () => pubsub.createSubscriber(),
-    heartbeatIntervalMs: 60_000,
+    getPublisherClient: () =>
+      failPublisher
+        ? {
+            async publish() {
+              throw new Error('Redis publish unavailable');
+            },
+          }
+        : pubsub.publisher,
+    createSubscriberClient: () =>
+      failSubscriber
+        ? {
+            on() {},
+            async connect() {
+              throw new Error('Redis subscriber unavailable');
+            },
+          }
+        : pubsub.createSubscriber(),
+    heartbeatIntervalMs,
   });
 
   const etaService = createEtaService({
@@ -255,6 +297,7 @@ async function createTrackingTestHarness() {
     admin,
     async cleanup() {
       await gateway.shutdown();
+      server.closeAllConnections?.();
       await new Promise((resolve) => server.close(resolve));
     },
   };
@@ -431,6 +474,102 @@ describe('Phase 7 – Real-Time Order Tracking (SSE)', () => {
     } finally {
       stream1?.close();
       stream2?.close();
+      await harness.cleanup();
+    }
+  });
+
+  test('rejects expired JWT token with 401 TOKEN_EXPIRED before opening SSE headers', async () => {
+    const harness = await createTrackingTestHarness();
+    try {
+      const { app, orderId, customer } = harness;
+      const expiredToken = signAccessToken(customer.user, { expiresIn: '-10s' });
+
+      const res = await request(app)
+        .get(`/api/orders/${orderId}/track`)
+        .set('Authorization', `Bearer ${expiredToken}`);
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('TOKEN_EXPIRED');
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  test('closes completed order streams cleanly after snapshot and after live DELIVERED transition', async () => {
+    const harness = await createTrackingTestHarness();
+    let stream1 = null;
+    let stream2 = null;
+    try {
+      const { port, orderId, orders, customer, gateway, trackingService } = harness;
+
+      // Live transition to DELIVERED ends active stream cleanly
+      stream1 = await openSseStream(port, `/api/orders/${orderId}/track`, {
+        Authorization: `Bearer ${customer.token}`,
+      });
+      await stream1.waitForEvent(TRACKING_EVENTS.ORDER_STATUS);
+      expect(gateway.getSubscriberCount(orderId)).toBe(1);
+
+      orders.get(orderId).status = ORDER_STATUS.DELIVERED;
+      await trackingService.publishOrderStatus({
+        order: orders.get(orderId),
+        previousStatus: ORDER_STATUS.PICKED_UP,
+      });
+
+      await stream1.waitForEnd();
+      expect(stream1.getEvents().some((e) => e.data?.status === ORDER_STATUS.DELIVERED)).toBe(true);
+      expect(gateway.getSubscriberCount(orderId)).toBe(0);
+
+      // Reconnecting to an already-DELIVERED order sends snapshot and closes immediately
+      stream2 = await openSseStream(port, `/api/orders/${orderId}/track`, {
+        Authorization: `Bearer ${customer.token}`,
+      });
+      const snap = await stream2.waitForEvent(TRACKING_EVENTS.ORDER_STATUS);
+      expect(snap.data.status).toBe(ORDER_STATUS.DELIVERED);
+      await stream2.waitForEnd();
+      expect(gateway.getSubscriberCount(orderId)).toBe(0);
+    } finally {
+      stream1?.close();
+      stream2?.close();
+      await harness.cleanup();
+    }
+  });
+
+  test('emits heartbeat frames and survives transient Redis Pub/Sub failure via local fallback', async () => {
+    const harness = await createTrackingTestHarness({
+      heartbeatIntervalMs: 40,
+      failSubscriber: true,
+      failPublisher: true,
+    });
+    let stream = null;
+    try {
+      const { port, orderId, customer, rider, trackingService } = harness;
+
+      stream = await openSseStream(port, `/api/orders/${orderId}/track`, {
+        Authorization: `Bearer ${customer.token}`,
+      });
+      expect(stream.res.statusCode).toBe(200);
+      expect(stream.res.headers['x-accel-buffering']).toBe('no');
+
+      await trackingService.publishRiderLocationForActiveOrders({
+        riderId: rider.user.id,
+        location: {
+          lat: 17.509,
+          lng: 78.414,
+          heading: 90,
+          speed: 24,
+          isOnline: true,
+          lastSeen: new Date().toISOString(),
+        },
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 120));
+
+      expect(stream.raw).toContain(': heartbeat ');
+      const locEvents = stream
+        .getEvents()
+        .filter((e) => e.event === TRACKING_EVENTS.RIDER_LOCATION);
+      expect(locEvents.some((e) => e.data.lat === 17.509 && e.data.isOnline === true)).toBe(true);
+    } finally {
+      stream?.close();
       await harness.cleanup();
     }
   });

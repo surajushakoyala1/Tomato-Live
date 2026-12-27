@@ -9,6 +9,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Plus, RefreshCw, Trash2 } from 'l
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
 import { IS_API_URL_MISSING_IN_PROD } from '../../constants';
+import { getPostOrderRedirectPath } from '../../utils/paymentFlow';
 import { formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -111,11 +112,17 @@ export function CreateOrderPage() {
       addOrder(order.id);
       setLastResult({ order, replayed });
 
+      const targetPath = getPostOrderRedirectPath(order);
       if (replayed) {
         toast.info(`Idempotent replay: returned original order ${order.id}`);
+      } else if (targetPath.endsWith('/pay')) {
+        toast.success(
+          `Order placed (${formatCurrency(order.total)}). Complete payment to notify the restaurant.`
+        );
       } else {
         toast.success(`Order placed! Backend total: ${formatCurrency(order.total)}`);
       }
+      navigate(targetPath, { state: { replayed } });
     } catch (error) {
       const message = getErrorMessage(error, 'Failed to create order');
       setSubmitError(message);

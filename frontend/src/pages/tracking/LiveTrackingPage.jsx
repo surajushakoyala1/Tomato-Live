@@ -6,6 +6,7 @@ import { Bot, Clock, Navigation, Radio, RefreshCw, Wifi, WifiOff } from 'lucide-
 import { orderService } from '../../services/orderService';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
+import { getConnectionDisplay, isFreshRiderLocation } from '../../utils/trackingState';
 import { formatDateTime, getErrorMessage, shortId } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -61,8 +62,13 @@ export function LiveTrackingPage() {
     navigate(`/tracking/${encodeURIComponent(id)}`);
   };
 
+  const conn = getConnectionDisplay(tracking.connectionState, {
+    isTerminal: tracking.isTerminal,
+  });
+
   const liveStatus = tracking.statusEvent?.status || order?.status;
   const liveRiderId = tracking.assignedEvent?.riderId || order?.riderId;
+  const riderLocIsFresh = isFreshRiderLocation(tracking.locationEvent);
   const liveLocation = tracking.locationEvent
     ? {
         lat: tracking.locationEvent.lat,
@@ -70,8 +76,10 @@ export function LiveTrackingPage() {
         etaMinutes: tracking.etaEvent?.etaMinutes ?? tracking.locationEvent.etaMinutes,
       }
     : null;
-  const liveEta = tracking.etaEvent;
-  const displayEta = liveEta?.etaMinutes ?? tracking.locationEvent?.etaMinutes;
+  const liveEta = riderLocIsFresh ? tracking.etaEvent : null;
+  const displayEta = riderLocIsFresh
+    ? (tracking.etaEvent?.etaMinutes ?? tracking.locationEvent?.etaMinutes)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -91,17 +99,19 @@ export function LiveTrackingPage() {
         {selectedOrderId ? (
           <div className="flex items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 ring-inset ${CONN_STYLES[tracking.connectionState] || CONN_STYLES.idle}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 ring-inset ${CONN_STYLES[conn.tone] || CONN_STYLES.idle}`}
             >
-              {tracking.connectionState === 'connected' ? (
+              {conn.tone === 'connected' ? (
                 <Wifi className="h-3.5 w-3.5" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5" />
               )}
-              SSE: {tracking.connectionState}
-              {tracking.reconnectAttempt > 0 ? ` (retry ${tracking.reconnectAttempt})` : ''}
+              {conn.label}
+              {tracking.connectionState === 'reconnecting' && tracking.reconnectAttempt > 0
+                ? ` (attempt ${tracking.reconnectAttempt})`
+                : ''}
             </span>
-            {tracking.connectionState === 'error' ? (
+            {tracking.connectionState === 'disconnected' && !tracking.isTerminal ? (
               <Button variant="secondary" size="sm" onClick={tracking.reconnect}>
                 <RefreshCw className="h-3.5 w-3.5" /> Reconnect
               </Button>
@@ -150,9 +160,11 @@ export function LiveTrackingPage() {
             <CardHeader
               title={`Order ${shortId(selectedOrderId)}`}
               subtitle={
-                tracking.lastHeartbeatAt
-                  ? `Last SSE heartbeat: ${formatDateTime(tracking.lastHeartbeatAt)}`
-                  : 'Waiting for stream heartbeat (every 15s)'
+                tracking.isTerminal
+                  ? 'Order complete — live tracking stream closed.'
+                  : tracking.lastHeartbeatAt
+                    ? `Last heartbeat: ${formatDateTime(tracking.lastHeartbeatAt)}`
+                    : conn.subtitle
               }
               action={
                 <div className="flex flex-wrap items-center gap-2">
@@ -168,7 +180,7 @@ export function LiveTrackingPage() {
             <CardBody>
               {liveStatus ? (
                 <OrderStepper status={liveStatus} />
-              ) : tracking.connectionState === 'error' || orderError ? (
+              ) : tracking.connectionState === 'disconnected' || orderError ? (
                 <p className="text-sm text-rose-600">
                   Unable to load live order status. Verify the Order ID and your account access.
                 </p>
@@ -183,7 +195,13 @@ export function LiveTrackingPage() {
               <Card>
                 <CardHeader
                   title="Live Delivery Map"
-                  subtitle="OpenStreetMap tiles with real-time rider updates."
+                  subtitle={
+                    liveLocation
+                      ? riderLocIsFresh
+                        ? 'OpenStreetMap tiles showing fresh rider GPS coordinates.'
+                        : 'Showing last known rider coordinates (rider offline or update >60s old).'
+                      : 'OpenStreetMap tiles awaiting live rider GPS coordinates.'
+                  }
                 />
                 <CardBody>
                   <DeliveryMap
@@ -220,12 +238,26 @@ export function LiveTrackingPage() {
                     </span>
                   </div>
                   {liveLocation ? (
-                    <div className="flex items-center justify-between">
-                      <span>Rider GPS</span>
-                      <span className="font-mono text-white">
-                        {liveLocation.lat.toFixed(4)}, {liveLocation.lng.toFixed(4)}
-                      </span>
-                    </div>
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span>{riderLocIsFresh ? 'Rider GPS (Live)' : 'Last Known GPS'}</span>
+                        <span className="font-mono text-white">
+                          {liveLocation.lat.toFixed(4)}, {liveLocation.lng.toFixed(4)}
+                        </span>
+                      </div>
+                      {tracking.locationEvent?.updatedAt ? (
+                        <div className="flex items-center justify-between text-[11px] text-cream-200/80">
+                          <span>Updated</span>
+                          <span>{formatDateTime(tracking.locationEvent.updatedAt)}</span>
+                        </div>
+                      ) : null}
+                      {!riderLocIsFresh ? (
+                        <p className="pt-1 text-[11px] text-saffron-300">
+                          Location is stale or rider is offline — ETA paused until a fresh GPS ping
+                          arrives.
+                        </p>
+                      ) : null}
+                    </>
                   ) : (
                     <p className="text-[11px] text-cream-200/80">
                       No live rider GPS received yet.
@@ -258,8 +290,8 @@ export function LiveTrackingPage() {
                 <CardBody className="max-h-[260px] overflow-y-auto p-0">
                   {tracking.timeline.length === 0 ? (
                     <p className="p-5 text-xs text-ink-500">
-                      {tracking.connectionState === 'error' || orderError
-                        ? 'Stream stopped — no events received.'
+                      {tracking.connectionState === 'disconnected' || orderError
+                        ? 'Stream disconnected — no events received.'
                         : 'Waiting for SSE events…'}
                     </p>
                   ) : (

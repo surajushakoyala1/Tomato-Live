@@ -180,6 +180,7 @@ export function createTrackingService({
         ...(location.heading !== undefined ? { heading: location.heading } : {}),
         ...(location.speed !== undefined ? { speed: location.speed } : {}),
         ...(etaResult ? { etaMinutes: etaResult.etaMinutes, approximate: true } : {}),
+        isOnline: location.isOnline ?? true,
         updatedAt: location.lastSeen ?? new Date().toISOString(),
       });
       published.push(locEvent);

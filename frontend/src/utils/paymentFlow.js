@@ -79,3 +79,11 @@ export function formatSessionExpiry(expiresAt, nowMs = Date.now()) {
 export function isSessionPaid(order, session) {
   return order?.paymentStatus === PAYMENT_PAID || session?.status === 'SUCCEEDED';
 }
+
+export function getPostOrderRedirectPath(order) {
+  if (!order?.id) return '/customer/orders';
+  if (order.status === ORDER_STATUS_PLACED && order.paymentStatus !== PAYMENT_PAID) {
+    return `/orders/${order.id}/pay`;
+  }
+  return `/orders/${order.id}`;
+}

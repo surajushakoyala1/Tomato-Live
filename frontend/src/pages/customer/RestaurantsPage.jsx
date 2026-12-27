@@ -1,20 +1,29 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, MapPin, Search, Store, UtensilsCrossed, Wrench } from 'lucide-react';
 import { restaurantService } from '../../services/restaurantService';
 import { getCuisineTag, getRestaurantImage } from '../../utils/foodImages';
-import { getErrorMessage } from '../../utils';
+import { cn, getErrorMessage } from '../../utils';
 import { Card, CardBody } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SkeletonCard } from '../../components/common/Skeleton';
 import { FoodImage } from '../../components/common/FoodImage';
 
-export function RestaurantsPage() {
+export function RestaurantsPage({ basePath = '/customer/restaurants', publicMode = false } = {}) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialSearch = (searchParams.get('search') || '').trim();
   const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
+
+  useEffect(() => {
+    const paramSearch = (searchParams.get('search') || '').trim();
+    setSearchInput(paramSearch);
+    setSearchQuery(paramSearch);
+    setPage(1);
+  }, [searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['restaurants', page, searchQuery],
@@ -25,21 +34,33 @@ export function RestaurantsPage() {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    const next = searchInput.trim();
     setPage(1);
-    setSearchQuery(searchInput.trim());
+    setSearchQuery(next);
+    if (next) {
+      setSearchParams({ search: next }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
   };
 
   const clearSearch = () => {
     setSearchInput('');
     setSearchQuery('');
     setPage(1);
+    setSearchParams({}, { replace: true });
   };
 
   const restaurants = data?.restaurants || [];
   const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 };
 
   return (
-    <div className="space-y-6">
+    <div
+      className={cn(
+        'space-y-6',
+        publicMode && 'mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8'
+      )}
+    >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-tomato-600">
@@ -53,11 +74,13 @@ export function RestaurantsPage() {
           </p>
         </div>
 
-        <Link to="/customer/orders/manual">
-          <Button variant="secondary" size="sm">
-            <Wrench className="h-3.5 w-3.5" /> Enter ID Manually
-          </Button>
-        </Link>
+        {!publicMode ? (
+          <Link to="/customer/orders/manual">
+            <Button variant="secondary" size="sm">
+              <Wrench className="h-3.5 w-3.5" /> Enter ID Manually
+            </Button>
+          </Link>
+        ) : null}
       </div>
 
       <form
@@ -123,13 +146,13 @@ export function RestaurantsPage() {
                   <Button variant="secondary" size="sm" onClick={clearSearch}>
                     Clear Search
                   </Button>
-                ) : (
+                ) : !publicMode ? (
                   <Link to="/customer/orders/manual">
                     <Button variant="secondary" size="sm">
                       Enter Restaurant ID Manually
                     </Button>
                   </Link>
-                )
+                ) : null
               }
             />
           </CardBody>
@@ -140,7 +163,7 @@ export function RestaurantsPage() {
             {restaurants.map((restaurant, idx) => (
               <Link
                 key={restaurant.id}
-                to={`/customer/restaurants/${restaurant.id}`}
+                to={`${basePath}/${restaurant.id}`}
                 className="group block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-tomato-500"
               >
                 <Card className="h-full overflow-hidden transition-all duration-200 group-hover:-translate-y-1 group-hover:border-cream-300 group-hover:shadow-elevated">

@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../constants';
 import { getStoredToken } from '../utils/storage';
 import { triggerUnauthorized } from '../services/api';
+import {
+  computeReconnectDelayMs,
+  HEARTBEAT_TIMEOUT_MS,
+  isNewerLocationEvent,
+  isTerminalOrderStatus,
+  MAX_RECONNECT_ATTEMPTS,
+} from '../utils/trackingState';
 
 function parseSseChunk(rawBlock) {
   const lines = rawBlock.split('\n');
@@ -33,10 +40,12 @@ function parseSseChunk(rawBlock) {
 /**
  * Fetch-based SSE hook that sends Authorization: Bearer <token> in headers
  * (never exposes JWT tokens in URL query parameters), supports Last-Event-ID
- * reconnection with exponential backoff, and cleans up cleanly on unmount.
+ * reconnection with capped exponential backoff, guards against stale GPS frames,
+ * monitors heartbeats with a watchdog timer, stops cleanly on terminal order states
+ * (DELIVERED/CANCELLED), and cancels readers/timers cleanly on unmount.
  */
 export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
-  const [connectionState, setConnectionState] = useState('idle'); // idle | connecting | connected | reconnecting | error
+  const [connectionState, setConnectionState] = useState('disconnected'); // disconnected | connecting | connected | reconnecting
   const [error, setError] = useState(null);
   const [statusEvent, setStatusEvent] = useState(null);
   const [assignedEvent, setAssignedEvent] = useState(null);
@@ -46,8 +55,12 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
   const [lastHeartbeatAt, setLastHeartbeatAt] = useState(null);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [reconnectNonce, setReconnectNonce] = useState(0);
+  const [isTerminal, setIsTerminal] = useState(false);
 
   const reconnect = useCallback(() => {
+    setIsTerminal(false);
+    setReconnectAttempt(0);
+    setError(null);
     setReconnectNonce((n) => n + 1);
   }, []);
 
@@ -55,6 +68,7 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
   onEventRef.current = onEvent;
 
   const lastEventIdRef = useRef(null);
+  const terminalRef = useRef(false);
 
   useEffect(() => {
     setStatusEvent(null);
@@ -62,35 +76,63 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
     setLocationEvent(null);
     setEtaEvent(null);
     setTimeline([]);
+    setLastHeartbeatAt(null);
     setError(null);
+    setIsTerminal(false);
+    terminalRef.current = false;
     lastEventIdRef.current = null;
     setReconnectAttempt(0);
   }, [orderId]);
 
   useEffect(() => {
     if (!enabled || !orderId) {
-      setConnectionState('idle');
+      setConnectionState('disconnected');
       return undefined;
     }
 
     let cancelled = false;
     let abortController = null;
+    let activeReader = null;
     let retryTimer = null;
+    let watchdogTimer = null;
     let attempt = 0;
 
+    function clearWatchdog() {
+      if (watchdogTimer) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+    }
+
+    function resetWatchdog() {
+      clearWatchdog();
+      watchdogTimer = setTimeout(() => {
+        if (!cancelled && !terminalRef.current && abortController) {
+          abortController.abort(new Error('Heartbeat timeout'));
+        }
+      }, HEARTBEAT_TIMEOUT_MS);
+    }
+
+    function cleanupReader() {
+      if (activeReader) {
+        const reader = activeReader;
+        activeReader = null;
+        reader.cancel().catch(() => {});
+      }
+    }
+
     async function connect() {
-      if (cancelled) return;
+      if (cancelled || terminalRef.current) return;
 
       const token = getStoredToken();
       if (!token) {
-        setConnectionState('error');
+        setConnectionState('disconnected');
         setError('Authentication required to subscribe to live tracking.');
         return;
       }
 
       abortController = new AbortController();
       setConnectionState(attempt === 0 ? 'connecting' : 'reconnecting');
-      setError(null);
 
       try {
         const headers = {
@@ -120,7 +162,7 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
           } catch {
             // non-JSON response
           }
-          setConnectionState('error');
+          setConnectionState('disconnected');
           setError(errMsg);
           if (
             response.status === 401 &&
@@ -131,7 +173,7 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
             triggerUnauthorized();
             return;
           }
-          // Do not spin-retry permanent auth/access/not-found errors.
+          // Do not retry permanent auth/access/not-found errors.
           if (response.status === 401 || response.status === 403 || response.status === 404) {
             return;
           }
@@ -143,10 +185,13 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
         }
 
         setConnectionState('connected');
+        setError(null);
         attempt = 0;
         setReconnectAttempt(0);
+        resetWatchdog();
 
         const reader = response.body.getReader();
+        activeReader = reader;
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
 
@@ -154,6 +199,7 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
           const { value, done } = await reader.read();
           if (done) break;
 
+          resetWatchdog();
           buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
 
           const blocks = buffer.split('\n\n');
@@ -175,12 +221,24 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
 
             if (parsed.event === 'order.status') {
               setStatusEvent(parsed.data);
+              if (isTerminalOrderStatus(parsed.data?.status)) {
+                terminalRef.current = true;
+                setIsTerminal(true);
+              }
             } else if (parsed.event === 'rider.assigned') {
               setAssignedEvent(parsed.data);
             } else if (parsed.event === 'rider.location') {
-              setLocationEvent(parsed.data);
+              setLocationEvent((prev) =>
+                isNewerLocationEvent(parsed.data, prev) ? parsed.data : prev
+              );
             } else if (parsed.event === 'delivery.eta') {
-              setEtaEvent(parsed.data);
+              setEtaEvent((prev) => {
+                if (!prev?.updatedAt || !parsed.data?.updatedAt) return parsed.data;
+                return new Date(parsed.data.updatedAt).getTime() >=
+                  new Date(prev.updatedAt).getTime()
+                  ? parsed.data
+                  : prev;
+              });
             }
 
             setTimeline((prev) => {
@@ -200,19 +258,52 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
               onEventRef.current(parsed);
             }
           }
+
+          if (terminalRef.current) {
+            break;
+          }
         }
 
-        if (!cancelled) {
-          throw new Error('Tracking stream closed unexpectedly.');
+        clearWatchdog();
+        cleanupReader();
+
+        if (cancelled) return;
+
+        // Clean exit when order reached a terminal state (DELIVERED/CANCELLED).
+        if (terminalRef.current) {
+          setConnectionState('disconnected');
+          setError(null);
+          return;
         }
+
+        throw new Error('Tracking stream closed unexpectedly.');
       } catch (err) {
-        if (cancelled || err.name === 'AbortError') return;
+        clearWatchdog();
+        cleanupReader();
+
+        if (cancelled || terminalRef.current) return;
+
+        const isHeartbeatTimeout =
+          err?.name === 'AbortError' &&
+          abortController?.signal?.reason?.message === 'Heartbeat timeout';
+        if (err?.name === 'AbortError' && !isHeartbeatTimeout) return;
 
         attempt += 1;
         setReconnectAttempt(attempt);
-        const delayMs = Math.min(15000, 1500 * 2 ** Math.min(attempt - 1, 4));
+
+        if (attempt > MAX_RECONNECT_ATTEMPTS) {
+          setConnectionState('disconnected');
+          setError('Unable to maintain live connection. Click Reconnect to try again.');
+          return;
+        }
+
+        const delayMs = computeReconnectDelayMs(attempt);
         setConnectionState('reconnecting');
-        setError(err.message || 'Connection lost. Reconnecting…');
+        setError(
+          isHeartbeatTimeout
+            ? 'Stream heartbeat timed out. Reconnecting…'
+            : err?.message || 'Connection lost. Reconnecting…'
+        );
         retryTimer = setTimeout(connect, delayMs);
       }
     }
@@ -221,7 +312,9 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
 
     return () => {
       cancelled = true;
+      clearWatchdog();
       if (retryTimer) clearTimeout(retryTimer);
+      cleanupReader();
       if (abortController) abortController.abort();
     };
   }, [orderId, enabled, reconnectNonce]);
@@ -236,6 +329,7 @@ export function useOrderTracking(orderId, { enabled = true, onEvent } = {}) {
     timeline,
     lastHeartbeatAt,
     reconnectAttempt,
+    isTerminal,
     reconnect,
   };
 }

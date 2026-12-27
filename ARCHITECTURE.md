@@ -1,6 +1,6 @@
 # Tomato Live – System Architecture
 
-This document consolidates and updates [docs/architecture.md](docs/architecture.md) and [docs/database-schema.md](docs/database-schema.md) to reflect the current codebase (`9f205d4` / `722482d`).
+This document consolidates and updates [docs/architecture.md](docs/architecture.md) and [docs/database-schema.md](docs/database-schema.md) to reflect the current codebase (baseline commit `9cb01cf` plus uncommitted Stages 1–4 polish).
 
 ---
 
@@ -49,10 +49,11 @@ flowchart LR
 
 1. **Zero dispatch work inside HTTP handlers:** Transitioning an order to `READY` commits to MongoDB and enqueues a BullMQ job afterward; if enqueue fails transiently, the `READY`-order recovery sweep catches it after a 15-second grace period (and on worker restart).
 2. **High-frequency GPS kept out of MongoDB:** Rider pings execute inside a single atomic Lua script (`UPDATE_LOCATION_IF_NEWER_LUA`), performing `1 ZSCORE` stale-timestamp guard + `4` writes (`GEOADD`, `ZADD`, `HSET`, `SET ... EX`). MongoDB stores only durable capacity state (`RiderProfile`).
-3. **One shared Redis Pub/Sub subscriber per API instance:** `trackingGateway.js` uses `PSUBSCRIBE tracking:order:*` so multiple SSE subscribers share one Redis subscription per instance.
-4. **Raw body isolation for webhooks:** Global JSON/URL-encoded parsers explicitly skip `/api/payments/webhook`, ensuring `express.raw()` feeds exact unmodified bytes into HMAC-SHA256 `crypto.timingSafeEqual` verification before JSON parsing.
-5. **Defense in depth for concurrency:** Combines Redis distributed locks (`SET PX NX` + Lua token-checked release), MongoDB ACID transactions, atomic conditional updates (`$expr`), and partial unique database indexes.
-6. **Strict AI grounding:** Ownership is checked before invoking Gemini (`@google/genai`), tool arguments are pinned to the authorized `orderId`, and outages degrade gracefully to a deterministic fallback.
+3. **One shared Redis Pub/Sub subscriber per API instance with resilient fallback:** `trackingGateway.js` uses `PSUBSCRIBE tracking:order:*` so multiple SSE subscribers share one Redis subscription per instance, resets subscriber state automatically on `end`/`close` for clean re-subscription, falls back to in-process `broadcastLocal()` if Redis Pub/Sub publish fails or the subscriber is unavailable, disables idle socket timeouts (`setTimeout(0)`/`setKeepAlive`/`setNoDelay`), emits `15s` heartbeats, and closes streams cleanly on terminal order statuses (`DELIVERED`/`CANCELLED`).
+4. **Raw body isolation & feature-flagged `MOCK_GATEWAY` checkout:** Global JSON/URL-encoded parsers explicitly skip `/api/payments/webhook`, ensuring `express.raw()` feeds exact unmodified bytes into HMAC-SHA256 `crypto.timingSafeEqual` verification before JSON parsing. Optional assessment checkout session routes (`/api/payments/sessions*`) are disabled by default via `ENABLE_MOCK_PAYMENT_DEMO=false` (returning `404`), never charge real money, and settle strictly through the signed webhook pipeline.
+5. **Public discovery with strict role-gated mutations:** The React SPA exposes `/` (`HomePage`), `/restaurants`, and `/restaurants/:id` publicly for guest browsing and cart exploration via `GET /api/restaurants` and `GET /api/restaurants/:id/menu`. Authentication and RBAC (`CUSTOMER` / `RESTAURANT` / `RIDER` / `ADMIN`) protect order creation (`POST /api/orders`), mock checkout (`/orders/:id/pay`), incoming restaurant feeds, rider offers/GPS, SSE tracking (`fetch()` with `Authorization: Bearer <JWT>` + `45s` heartbeat watchdog + capped exponential backoff reconnect + `isNewerLocationEvent` guard), and AI support.
+6. **Defense in depth for concurrency:** Combines Redis distributed locks (`SET PX NX` + Lua token-checked release), MongoDB ACID transactions, atomic conditional updates (`$expr`), and partial unique database indexes.
+7. **Strict AI grounding:** Ownership is checked before invoking Gemini (`@google/genai`), tool arguments are pinned to the authorized `orderId`, and outages degrade gracefully to a deterministic fallback.
 
 ---
 
@@ -134,7 +135,26 @@ flowchart LR
 
 **Indexes:** Unique `providerEventId`, `{ orderId: 1, createdAt: -1 }`, **partial unique** `{ orderId: 1 }` where `status: 'SUCCEEDED'`.
 
-### 4.7 `webhookevents` (`src/modules/payments/webhookEvent.model.js`)
+### 4.7 `paymentsessions` (`src/modules/payments/paymentSession.model.js`)
+
+Used only when `ENABLE_MOCK_PAYMENT_DEMO=true` (disabled by default in production). Represents an assessment-only `MOCK_GATEWAY` checkout session (**no real money is charged**).
+
+| Field             | Type           | Notes                                                        |
+| ----------------- | -------------- | ------------------------------------------------------------ |
+| `sessionId`       | String         | Required, unique                                             |
+| `orderId`         | ObjectId       | Ref `Order`, indexed                                         |
+| `customerId`      | ObjectId       | Ref `User`, indexed                                          |
+| `provider`        | String         | Default `MOCK_GATEWAY`                                       |
+| `amount`          | Number         | Server-derived from `Order.total` (non-negative minor units) |
+| `currency`        | String         | Default `INR`                                                |
+| `status`          | String         | `CREATED \| PROCESSING \| SUCCEEDED \| FAILED \| EXPIRED`    |
+| `providerEventId` | String \| null | Partial unique index (string values only)                    |
+| `expiresAt`       | Date           | 15-minute checkout session TTL, indexed                      |
+| `completedAt`     | Date \| null   | Timestamp when webhook simulation settled                    |
+
+**Indexes:** Unique `sessionId`, `{ orderId: 1, status: 1, createdAt: -1 }`, partial unique `providerEventId` (`{ $type: 'string' }`), `expiresAt`.
+
+### 4.8 `webhookevents` (`src/modules/payments/webhookEvent.model.js`)
 
 | Field                | Type   | Notes                                    |
 | -------------------- | ------ | ---------------------------------------- |
@@ -145,7 +165,7 @@ flowchart LR
 | `payloadHash`        | String | SHA-256 of exact raw body                |
 | `status`             | String | `PROCESSING \| PROCESSED \| FAILED`      |
 
-### 4.8 `riderprofiles` (`src/modules/riders/riderProfile.model.js`)
+### 4.9 `riderprofiles` (`src/modules/riders/riderProfile.model.js`)
 
 | Field          | Type     | Notes                                                   |
 | -------------- | -------- | ------------------------------------------------------- |
@@ -154,7 +174,7 @@ flowchart LR
 | `activeOrders` | Number   | Atomically maintained (`0 <= activeOrders <= capacity`) |
 | `isAvailable`  | Boolean  | Indexed                                                 |
 
-### 4.9 `dispatchoffers` (`src/modules/dispatch/dispatchOffer.model.js`)
+### 4.10 `dispatchoffers` (`src/modules/dispatch/dispatchOffer.model.js`)
 
 | Field                                 | Type     | Notes                                                     |
 | ------------------------------------- | -------- | --------------------------------------------------------- |
@@ -207,7 +227,9 @@ flowchart LR
 
 ## 7. Known Limitations
 
-- **No real payment gateway:** Payment confirmation uses HMAC-SHA256 webhooks (`provider: "MOCK_GATEWAY"`) and a loopback-only dev simulator (`scripts/simulate-payment.js`).
+- **No real payment gateway (assessment simulation only):** Payment confirmation uses HMAC-SHA256 webhooks (`provider: "MOCK_GATEWAY"`), an optional feature-flagged checkout UI (`ENABLE_MOCK_PAYMENT_DEMO=false` by default in production), and a loopback-only dev simulator (`scripts/simulate-payment.js`). No real money is charged.
+- **Automated vs. live verification:** Current local automated suites pass (`15/15` backend Jest suites / `149/149` tests; `34/34` frontend unit tests) plus an isolated in-memory lifecycle E2E script, but live authenticated mutations (payment, GPS, dispatch, SSE) were not executed against production.
+- **Redis Pub/Sub fallback scope:** In-process `broadcastLocal()` protects single-instance SSE clients during transient Redis Pub/Sub outages, but multi-instance fan-out still requires healthy Redis Pub/Sub.
 - **Render Free cold starts & latency:** Idle services sleep (~15–30s cold start); cross-region Atlas/Redis round trips measured ~`230 ms`.
 - **Redis Cloud Free tier limits:** `30 MB` RAM, `30` max connections, and `100 ops/sec` ceiling.
 - **SSE reconnect history:** Reconnecting clients with `Last-Event-ID` receive an acknowledgement and a fresh snapshot rather than replaying historical missed events.

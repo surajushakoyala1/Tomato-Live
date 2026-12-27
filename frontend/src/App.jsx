@@ -1,10 +1,15 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from './hooks/useAuth';
-import { ROLES, ROLE_HOME_ROUTE } from './constants';
+import { Route, Routes } from 'react-router-dom';
+import { ROLES } from './constants';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 import { FullScreenFallback } from './components/common/RouteFallback';
 
+const PublicLayout = lazy(() =>
+  import('./components/layout/PublicLayout').then((m) => ({ default: m.PublicLayout }))
+);
+const HomePage = lazy(() =>
+  import('./pages/public/HomePage').then((m) => ({ default: m.HomePage }))
+);
 const DashboardLayout = lazy(() =>
   import('./components/layout/DashboardLayout').then((m) => ({ default: m.DashboardLayout }))
 );
@@ -85,18 +90,23 @@ const SupportChatPage = lazy(() =>
   import('./pages/support/SupportChatPage').then((m) => ({ default: m.SupportChatPage }))
 );
 
-function HomeRedirect() {
-  const { isAuthenticated, isLoading, user } = useAuth();
-  if (isLoading) return <FullScreenFallback />;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={ROLE_HOME_ROUTE[user?.role] || '/profile'} replace />;
-}
-
 export default function App() {
   return (
     <Suspense fallback={<FullScreenFallback />}>
       <Routes>
-        <Route path="/" element={<HomeRedirect />} />
+        {/* Public storefront & browsing */}
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route
+            path="/restaurants"
+            element={<RestaurantsPage basePath="/restaurants" publicMode />}
+          />
+          <Route
+            path="/restaurants/:id"
+            element={<RestaurantMenuPage listPath="/restaurants" publicMode />}
+          />
+        </Route>
+
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/access-denied" element={<AccessDeniedPage />} />

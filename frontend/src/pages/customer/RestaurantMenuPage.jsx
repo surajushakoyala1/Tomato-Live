@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Lock,
   MapPin,
   Minus,
   Plus,
@@ -13,6 +14,7 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
 import { restaurantService } from '../../services/restaurantService';
 import { orderService } from '../../services/orderService';
 import { useSessionOrders } from '../../hooks/useSessionOrders';
@@ -25,19 +27,31 @@ import {
   toOrderItemsPayload,
   updateCartQuantity,
 } from '../../utils/cart';
+import { getPostOrderRedirectPath } from '../../utils/paymentFlow';
+import { resolveCheckoutAuthAction } from '../../utils/publicBrowse';
 import { getCuisineTag, getMenuItemImage, getRestaurantImage } from '../../utils/foodImages';
-import { formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
+import { cn, formatCurrency, generateIdempotencyKey, getErrorMessage } from '../../utils';
 import { Card, CardBody, CardHeader } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { SkeletonCard } from '../../components/common/Skeleton';
 import { FoodImage } from '../../components/common/FoodImage';
 import { DeliveryMap } from '../../components/maps/LazyDeliveryMap';
 
-export function RestaurantMenuPage() {
+export function RestaurantMenuPage({
+  listPath = '/customer/restaurants',
+  publicMode = false,
+} = {}) {
   const { id: restaurantId } = useParams();
+  const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { addOrder } = useSessionOrders();
+
+  const checkoutAuth = resolveCheckoutAuthAction({
+    isAuthenticated,
+    role: user?.role,
+    returnPath: `/customer/restaurants/${restaurantId}`,
+  });
 
   const [cart, setCart] = useState([]);
   const [lat, setLat] = useState('17.493');
@@ -76,6 +90,17 @@ export function RestaurantMenuPage() {
     e.preventDefault();
     setSubmitError(null);
 
+    if (!checkoutAuth.allowed) {
+      if (checkoutAuth.reason === 'LOGIN_REQUIRED' && checkoutAuth.loginUrl) {
+        toast.info('Please sign in as a Customer to place your order.');
+        navigate(checkoutAuth.loginUrl);
+        return;
+      }
+      setSubmitError(checkoutAuth.message);
+      toast.error(checkoutAuth.message);
+      return;
+    }
+
     if (cart.length === 0) {
       const msg = 'Add at least one item to your cart before placing an order.';
       setSubmitError(msg);
@@ -112,11 +137,17 @@ export function RestaurantMenuPage() {
       // Rotate key after clearing the cart so a subsequent new order never collides with the previous key.
       setIdempotencyKey(generateIdempotencyKey());
 
+      const targetPath = getPostOrderRedirectPath(order);
       if (replayed) {
         toast.info(`Idempotent replay: returned original order ${order.id}`);
+      } else if (targetPath.endsWith('/pay')) {
+        toast.success(
+          `Order placed (${formatCurrency(order.total)}). Complete payment to notify the restaurant.`
+        );
       } else {
         toast.success(`Order placed! Backend total: ${formatCurrency(order.total)}`);
       }
+      navigate(targetPath, { state: { replayed } });
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to place order');
       setSubmitError(msg);
@@ -148,7 +179,7 @@ export function RestaurantMenuPage() {
           </h1>
           <p className="text-sm text-ink-600">{getErrorMessage(error)}</p>
           <div className="flex justify-center gap-2">
-            <Link to="/customer/restaurants">
+            <Link to={listPath}>
               <Button variant="secondary">
                 <ArrowLeft className="h-4 w-4" /> Back to Restaurants
               </Button>
@@ -161,7 +192,12 @@ export function RestaurantMenuPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className={cn(
+        'space-y-6',
+        publicMode && 'mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8'
+      )}
+    >
       {/* Restaurant Hero Cover */}
       <section className="relative overflow-hidden rounded-3xl shadow-elevated">
         <FoodImage
@@ -173,7 +209,7 @@ export function RestaurantMenuPage() {
         <div className="absolute inset-0 bg-gradient-to-t from-ink-900/90 via-ink-900/45 to-ink-900/20" />
 
         <Link
-          to="/customer/restaurants"
+          to={listPath}
           className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-ink-900 shadow-sm backdrop-blur-sm transition hover:bg-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> All Restaurants
@@ -571,16 +607,57 @@ export function RestaurantMenuPage() {
                     </div>
                   ) : null}
 
+                  {!checkoutAuth.allowed ? (
+                    <div
+                      role="note"
+                      className="space-y-3 rounded-2xl border border-saffron-200 bg-saffron-50/80 p-4 text-xs text-ink-800"
+                    >
+                      <div className="flex items-start gap-2">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-saffron-700" />
+                        <div>
+                          <p className="font-bold text-ink-900">
+                            {checkoutAuth.reason === 'LOGIN_REQUIRED'
+                              ? 'Sign in required for checkout'
+                              : 'Customer account required'}
+                          </p>
+                          <p className="mt-0.5 leading-relaxed text-ink-600">
+                            {checkoutAuth.message}
+                          </p>
+                        </div>
+                      </div>
+                      {checkoutAuth.reason === 'LOGIN_REQUIRED' ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Link
+                            to={checkoutAuth.loginUrl}
+                            className="inline-flex items-center justify-center rounded-xl bg-gradient-to-b from-tomato-500 to-tomato-600 px-3 py-2 text-xs font-semibold text-white shadow-warm transition hover:from-tomato-600 hover:to-tomato-700"
+                          >
+                            Log in
+                          </Link>
+                          <Link
+                            to={checkoutAuth.registerUrl}
+                            className="inline-flex items-center justify-center rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs font-semibold text-ink-800 transition hover:bg-cream-100"
+                          >
+                            Sign up
+                          </Link>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   <Button
                     type="submit"
                     size="lg"
                     className="w-full"
                     loading={isSubmitting}
-                    disabled={cart.length === 0 || isSubmitting}
+                    disabled={!checkoutAuth.allowed || cart.length === 0 || isSubmitting}
                   >
                     {isSubmitting
                       ? 'Placing Order…'
-                      : `Place Order${itemCount > 0 ? ` • ${formatCurrency(estimatedSubtotal)}` : ''}`}
+                      : !checkoutAuth.allowed
+                        ? checkoutAuth.reason === 'LOGIN_REQUIRED'
+                          ? 'Sign In to Place Order'
+                          : 'Customer Role Required'
+                        : `Place Order${itemCount > 0 ? ` • ${formatCurrency(estimatedSubtotal)}` : ''}`}
                   </Button>
                 </form>
               </CardBody>

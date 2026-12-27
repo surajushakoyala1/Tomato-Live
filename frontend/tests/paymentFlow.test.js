@@ -5,6 +5,7 @@ import {
   classifyPaymentError,
   formatSessionExpiry,
   getPaymentActionLabel,
+  getPostOrderRedirectPath,
   isSessionPaid,
 } from '../src/utils/paymentFlow.js';
 
@@ -73,4 +74,24 @@ test('formatSessionExpiry and isSessionPaid format checkout states accurately', 
   assert.equal(isSessionPaid({ paymentStatus: 'PAID' }, null), true);
   assert.equal(isSessionPaid({ paymentStatus: 'PENDING' }, { status: 'SUCCEEDED' }), true);
   assert.equal(isSessionPaid({ paymentStatus: 'FAILED' }, { status: 'FAILED' }), false);
+});
+
+test('getPostOrderRedirectPath routes unpaid PLACED orders straight to /orders/:id/pay', () => {
+  assert.equal(
+    getPostOrderRedirectPath({ id: 'ord_1', status: 'PLACED', paymentStatus: 'PENDING' }),
+    '/orders/ord_1/pay'
+  );
+  assert.equal(
+    getPostOrderRedirectPath({ id: 'ord_2', status: 'PLACED', paymentStatus: 'FAILED' }),
+    '/orders/ord_2/pay'
+  );
+  assert.equal(
+    getPostOrderRedirectPath({ id: 'ord_3', status: 'PLACED', paymentStatus: 'PAID' }),
+    '/orders/ord_3'
+  );
+  assert.equal(
+    getPostOrderRedirectPath({ id: 'ord_4', status: 'CANCELLED', paymentStatus: 'PENDING' }),
+    '/orders/ord_4'
+  );
+  assert.equal(getPostOrderRedirectPath(null), '/customer/orders');
 });
