@@ -154,7 +154,7 @@ Tomato-live/
   docs/
     architecture.md
     database-schema.md
-  tests/            # 15 Jest + Supertest suites (149 tests)
+  tests/            # 15 Jest + Supertest suites (150 tests)
   Dockerfile
   Procfile
   render.yaml       # Single Render Free Docker web service blueprint
@@ -230,6 +230,7 @@ Interactive documentation is served at **`/docs`** (raw OpenAPI `3.0.3` spec at 
 
 | Group       | Method | Path                                         | Auth / Guard                                    | Summary                                                                                                            |
 | ----------- | ------ | -------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Root        | `GET`  | `/`                                          | Public                                          | Service metadata JSON (`success`, `service`, `status`, `health`, `docs`, `openapi`)                                |
 | Health      | `GET`  | `/api/health`                                | Public                                          | App, MongoDB, and Redis health statuses + latencies                                                                |
 | Auth        | `POST` | `/api/auth/register`                         | Public                                          | Register `CUSTOMER`, `RESTAURANT`, or `RIDER` (auto-creates `RiderProfile`)                                        |
 | Auth        | `POST` | `/api/auth/login`                            | Public                                          | Issue JWT access token                                                                                             |
@@ -389,11 +390,11 @@ npm run lint
 npm run build
 ```
 
-Verified local automated results (Stage 4 polish on top of baseline commit `9cb01cf`):
+Verified local automated results at commit `f3efa5f`:
 
 | Check                                              | Scope                 | Result                                                                                                                    |
 | -------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Backend Jest (`npm test`)                          | Automated (in-memory) | **15/15 suites passed, 149/149 tests passed**                                                                             |
+| Backend Jest (`npm test`)                          | Automated (in-memory) | **15/15 suites passed, 150/150 tests passed**                                                                             |
 | Backend ESLint (`npx eslint src tests scripts`)    | Static check          | **PASS (0 errors, 0 warnings)**                                                                                           |
 | Backend Prettier (modified backend tracking files) | Formatting            | **PASS**                                                                                                                  |
 | Frontend unit tests (`npm --prefix frontend test`) | Automated (Node test) | **34/34 passed**                                                                                                          |
@@ -515,7 +516,7 @@ No hardcoded production credentials are committed or published in this repositor
 ### Development AI Assistance
 
 - An AI coding assistant was used during development to help scaffold modules, review architecture and security invariants, draft automated tests, diagnose deployment issues, and maintain documentation.
-- Every generated change was reviewed against the codebase contracts and verified through local Prettier (on modified backend files), ESLint, Jest (`15/15` suites, `149/149` tests), frontend tests (`34/34`), and Vite production builds (`2224` modules).
+- Every generated change was reviewed against the codebase contracts and verified through local Prettier (on modified backend files), ESLint, Jest (`15/15` suites, `150/150` tests), frontend tests (`34/34`), and Vite production builds (`2224` modules).
 - Live Gemini API usage statistics, token counts, and production latency metrics are **not** fabricated or claimed here.
 
 ---

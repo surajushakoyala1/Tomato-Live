@@ -1,6 +1,6 @@
 # Tomato Live – System Architecture
 
-This document consolidates and updates [docs/architecture.md](docs/architecture.md) and [docs/database-schema.md](docs/database-schema.md) to reflect the current codebase (baseline commit `9cb01cf` plus uncommitted Stages 1–4 polish).
+This document consolidates and updates [docs/architecture.md](docs/architecture.md) and [docs/database-schema.md](docs/database-schema.md) to reflect the verified codebase at commit `f3efa5f`.
 
 ---
 
@@ -228,7 +228,7 @@ Used only when `ENABLE_MOCK_PAYMENT_DEMO=true` (disabled by default in productio
 ## 7. Known Limitations
 
 - **No real payment gateway (assessment simulation only):** Payment confirmation uses HMAC-SHA256 webhooks (`provider: "MOCK_GATEWAY"`), an optional feature-flagged checkout UI (`ENABLE_MOCK_PAYMENT_DEMO=false` by default in production), and a loopback-only dev simulator (`scripts/simulate-payment.js`). No real money is charged.
-- **Automated vs. live verification:** Current local automated suites pass (`15/15` backend Jest suites / `149/149` tests; `34/34` frontend unit tests) plus an isolated in-memory lifecycle E2E script, but live authenticated mutations (payment, GPS, dispatch, SSE) were not executed against production.
+- **Automated vs. live verification:** Current local automated suites pass (`15/15` backend Jest suites / `150/150` tests; `34/34` frontend unit tests) plus an isolated in-memory lifecycle E2E script, but live authenticated mutations (payment, GPS, dispatch, SSE) were not executed against production.
 - **Redis Pub/Sub fallback scope:** In-process `broadcastLocal()` protects single-instance SSE clients during transient Redis Pub/Sub outages, but multi-instance fan-out still requires healthy Redis Pub/Sub.
 - **Render Free cold starts & latency:** Idle services sleep (~15–30s cold start); cross-region Atlas/Redis round trips measured ~`230 ms`.
 - **Redis Cloud Free tier limits:** `30 MB` RAM, `30` max connections, and `100 ops/sec` ceiling.
