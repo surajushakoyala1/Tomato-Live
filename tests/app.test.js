@@ -3,6 +3,27 @@ import { createApp } from '../src/app.js';
 import { ApiError } from '../src/utils/ApiError.js';
 
 describe('Express application foundation', () => {
+  test('returns 200 service metadata for GET / with or without query parameters', async () => {
+    const app = createApp();
+
+    const expectedBody = {
+      success: true,
+      service: 'tomato-live-api',
+      status: 'up',
+      health: '/api/health',
+      docs: '/docs',
+      openapi: '/docs.json',
+    };
+
+    const rootResponse = await request(app).get('/');
+    expect(rootResponse.status).toBe(200);
+    expect(rootResponse.body).toEqual(expectedBody);
+
+    const queryResponse = await request(app).get('/?utm_source=chatgpt.com');
+    expect(queryResponse.status).toBe(200);
+    expect(queryResponse.body).toEqual(expectedBody);
+  });
+
   test('returns consistent 404 JSON response for unknown routes', async () => {
     const app = createApp();
 

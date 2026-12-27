@@ -113,6 +113,17 @@ export function createApp({
   app.use(conditionalParser(express.json({ limit: '1mb' })));
   app.use(conditionalParser(express.urlencoded({ extended: true, limit: '1mb' })));
 
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'tomato-live-api',
+      status: 'up',
+      health: '/api/health',
+      docs: '/docs',
+      openapi: '/docs.json',
+    });
+  });
+
   app.get('/docs.json', (_req, res) => res.status(200).json(openApiSpec));
   app.use(
     '/docs',
